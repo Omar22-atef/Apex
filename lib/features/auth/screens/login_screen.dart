@@ -47,8 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    // TODO (step 8): go to the member Home screen instead
-    Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+
   }
 
   @override

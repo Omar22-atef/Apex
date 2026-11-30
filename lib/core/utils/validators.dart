@@ -43,11 +43,13 @@ class Validators {
     return null;
   }
 
+  /// Egyptian mobile numbers:
+  /// 01012345678 / +201012345678 / 00201012345678
   static String? phone(String? value) {
-    final digits = (value ?? '').replaceAll(RegExp(r'[\s\-+()]'), '');
-    if (digits.isEmpty) return 'Phone number is required';
-    if (!RegExp(r'^\d{10,15}$').hasMatch(digits)) {
-      return 'Enter a valid phone number';
+    final v = (value ?? '').replaceAll(RegExp(r'[\s\-()]'), '');
+    if (v.isEmpty) return 'Phone number is required';
+    if (!RegExp(r'^(\+20|0020|0)1[0125]\d{8}$').hasMatch(v)) {
+      return 'Enter a valid Egyptian mobile number (e.g. 01012345678)';
     }
     return null;
   }
