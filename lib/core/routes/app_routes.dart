@@ -28,6 +28,9 @@ import '../widgets/main_shell_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/forgot_password_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
+import '../../features/auth/widgets/auth_gate.dart';
+import '../../features/profile/screens/edit_profile_screen.dart';
+import '../../features/profile/screens/profile_screen.dart';
 
 class CreateGuestPassArgs {
   const CreateGuestPassArgs({
@@ -72,6 +75,9 @@ class AppRoutes {
   static const String login = '/login';
   static const String register = '/register';
   static const String forgotPassword = '/forgot-password';
+  // Profile
+  static const String profile = '/profile';
+  static const String editProfile = '/profile/edit';
 
   // Booking
   static const String facilities = '/facilities';
@@ -109,7 +115,7 @@ class AppRoutes {
     switch (settings.name) {
       // Shell
       case home:
-        return _route(const MainShellScreen(), settings);
+        return _route(const AuthGate(), settings);
     // Auth
       case login:
         return _route(const LoginScreen(), settings);
@@ -119,6 +125,12 @@ class AppRoutes {
 
       case forgotPassword:
         return _route(const ForgotPasswordScreen(), settings);
+    // Profile
+      case profile:
+        return _route(const ProfileScreen(), settings);
+
+      case editProfile:
+        return _route(const EditProfileScreen(), settings);
       // Booking
       case facilities:
         return _route(const FacilitiesScreen(), settings);

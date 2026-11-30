@@ -1,51 +1,52 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/member_model.dart';
 
-/// Mock authentication controller (frontend only).
-/// Keeps accounts in memory until the backend is ready.
+/// Authentication + current member, backed by Supabase.
 class AuthController extends ChangeNotifier {
   AuthController._();
 
   static final AuthController instance = AuthController._();
 
-  // Mock "database": email -> password
-  final Map<String, String> _passwords = {
-    'demo@smartclub.com': 'Demo1234',
-    'expired@smartclub.com': 'Demo1234',
-  };
+  SupabaseClient get _client => Supabase.instance.client;
 
-  // Mock "database": email -> member
-  final Map<String, Member> _members = {
-    'demo@smartclub.com': Member(
-      id: '1',
-      fullName: 'Mahmoud Ali',
-      email: 'demo@smartclub.com',
-      phone: '+20 100 123 4567',
-      membershipNumber: 'SC-10001',
-      membershipType: MembershipType.gold,
-      joinDate: DateTime(2025, 1, 15),
-      expiryDate: DateTime(2027, 1, 15),
-    ),
-    'expired@smartclub.com': Member(
-      id: '2',
-      fullName: 'Omar Hassan',
-      email: 'expired@smartclub.com',
-      phone: '+20 111 765 4321',
-      membershipNumber: 'SC-10002',
-      membershipType: MembershipType.silver,
-      joinDate: DateTime(2024, 3, 1),
-      expiryDate: DateTime(2025, 3, 1),
-    ),
-  };
-
-  int _nextNumber = 10003;
   Member? _currentMember;
   bool _isLoading = false;
 
   Member? get currentMember => _currentMember;
   bool get isLoggedIn => _currentMember != null;
+  bool get isAdmin => _currentMember?.isAdmin ?? false;
   bool get isLoading => _isLoading;
+
+  // ---------------------------------------------------------------------------
+  // App start: Supabase keeps the session saved on the device.
+  // ---------------------------------------------------------------------------
+
+  Future<void> restoreSession() async {
+    if (_client.auth.currentUser == null) return;
+    try {
+      await _loadMember();
+    } catch (_) {
+      await _client.auth.signOut();
+      _currentMember = null;
+    }
+    notifyListeners();
+  } // ← end of restoreSession
+
+  /// Reloads the profile from the database (pull-to-refresh).
+  Future<void> refreshMember() async {
+    try {
+      await _loadMember();
+    } catch (_) {
+      // Keep the current data if offline
+    }
+    notifyListeners();
+  } // ← end of refreshMember
+
+  // ---------------------------------------------------------------------------
+  // Login
+  // ---------------------------------------------------------------------------
 
   /// Returns null on success, or an error message.
   Future<String?> login({
@@ -53,20 +54,28 @@ class AuthController extends ChangeNotifier {
     required String password,
   }) async {
     _setLoading(true);
-    await Future.delayed(const Duration(milliseconds: 800));
-
-    final key = email.trim().toLowerCase();
-    if (_passwords[key] != password) {
+    try {
+      await _client.auth.signInWithPassword(
+        email: email.trim().toLowerCase(),
+        password: password,
+      );
+      return await _loadMember();
+    } on AuthException catch (e) {
+      return _authErrorMessage(e);
+    } catch (_) {
+      return 'Could not connect. Check your internet and try again.';
+    } finally {
       _setLoading(false);
-      return 'Incorrect email or password.';
     }
-
-    _currentMember = _members[key];
-    _setLoading(false);
-    return null;
   }
 
+  // ---------------------------------------------------------------------------
+  // Register
+  // ---------------------------------------------------------------------------
+
   /// Returns null on success, or an error message.
+  /// The database trigger creates the `profiles` row automatically
+  /// from full_name + phone sent in `data`.
   Future<String?> register({
     required String fullName,
     required String email,
@@ -74,32 +83,39 @@ class AuthController extends ChangeNotifier {
     required String password,
   }) async {
     _setLoading(true);
-    await Future.delayed(const Duration(milliseconds: 800));
+    try {
+      final response = await _client.auth.signUp(
+        email: email.trim().toLowerCase(),
+        password: password,
+        data: {
+          'full_name': fullName.trim(),
+          'phone': _normalizePhone(phone),
+        },
+      );
+      // Supabase hides "email already exists" for privacy:
+      // it returns a fake user with an empty identities list.
+      final identities = response.user?.identities;
+      if (identities != null && identities.isEmpty) {
+        return 'An account with this email already exists.';
+      }
+      // "Confirm email" is ON in Supabase -> no session yet
+      if (response.session == null) {
+        return 'Account created! Check your email to confirm it, then log in.';
+      }
 
-    final key = email.trim().toLowerCase();
-    if (_passwords.containsKey(key)) {
+      return await _loadMember();
+    } on AuthException catch (e) {
+      return _authErrorMessage(e);
+    } catch (_) {
+      return 'Could not connect. Check your internet and try again.';
+    } finally {
       _setLoading(false);
-      return 'An account with this email already exists.';
     }
-
-    final now = DateTime.now();
-    final member = Member(
-      id: now.millisecondsSinceEpoch.toString(),
-      fullName: fullName.trim(),
-      email: key,
-      phone: phone.trim(),
-      membershipNumber: 'SC-${_nextNumber++}',
-      membershipType: MembershipType.basic,
-      joinDate: now,
-      expiryDate: now.add(const Duration(days: 365)),
-    );
-
-    _passwords[key] = password;
-    _members[key] = member;
-    _currentMember = member;
-    _setLoading(false);
-    return null;
   }
+
+  // ---------------------------------------------------------------------------
+  // Update profile (name + phone; email goes through Supabase Auth)
+  // ---------------------------------------------------------------------------
 
   /// Returns null on success, or an error message.
   Future<String?> updateProfile({
@@ -111,41 +127,169 @@ class AuthController extends ChangeNotifier {
     if (current == null) return 'You are not logged in.';
 
     _setLoading(true);
-    await Future.delayed(const Duration(milliseconds: 600));
+    try {
+      await _client.from('profiles').update({
+        'full_name': fullName.trim(),
+        'phone': _normalizePhone(phone),
+      }).eq('id', current.id);
 
-    final oldKey = current.email;
-    final newKey = email.trim().toLowerCase();
+      final newEmail = email.trim().toLowerCase();
+      if (newEmail != current.email) {
+        // Supabase sends a confirmation link before the email changes
+        await _client.auth.updateUser(UserAttributes(email: newEmail));
+      }
 
-    if (newKey != oldKey && _passwords.containsKey(newKey)) {
+      return await _loadMember();
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') {
+        return 'This phone number is already used by another account.';
+      }
+      return e.message;
+    } on AuthException catch (e) {
+      return _authErrorMessage(e);
+    } catch (_) {
+      return 'Could not connect. Check your internet and try again.';
+    } finally {
       _setLoading(false);
-      return 'This email is already used by another account.';
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Logout + password reset
+  // ---------------------------------------------------------------------------
+
+  Future<void> logout() async {
+    try {
+      await _client.auth.signOut();
+    } finally {
+      _currentMember = null;
+      notifyListeners();
+    }
+  }
+
+  /// Always "succeeds" so the app never reveals which emails are registered.
+  /// Returns null on success, or an error message.
+  /// Unknown emails still "succeed" so the app never reveals
+  /// which emails are registered.
+  Future<String?> requestPasswordReset(String email) async {
+    try {
+      await _client.auth.resetPasswordForEmail(email.trim().toLowerCase());
+      return null;
+    } on AuthException catch (e) {
+      if (e.statusCode == '429') {
+        return 'Too many emails were sent. Please try again in an hour.';
+      }
+      return null;
+    } catch (_) {
+      return 'Could not connect. Check your internet and try again.';
+    }
+  }
+  /// Step 2 of password reset: verify the code from the email,
+  /// then save the new password. Returns null on success.
+  Future<String?> resetPasswordWithCode({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    try {
+      // A valid recovery code gives a temporary session
+      await _client.auth.verifyOTP(
+        email: email.trim().toLowerCase(),
+        token: code.trim(),
+        type: OtpType.recovery,
+      );
+      await _client.auth.updateUser(UserAttributes(password: newPassword));
+      return null;
+    } on AuthException catch (e) {
+      final message = e.message.toLowerCase();
+      if (e.code == 'otp_expired' ||
+          message.contains('expired') ||
+          message.contains('invalid')) {
+        return 'The code is invalid or has expired. Request a new one.';
+      }
+      if (e.code == 'same_password') {
+        return 'Choose a password different from your old one.';
+      }
+      if (e.code == 'weak_password') {
+        return 'Password is too weak. Use letters and numbers.';
+      }
+      return e.message;
+    } catch (_) {
+      return 'Could not connect. Check your internet and try again.';
+    } finally {
+      // End the temporary session: the user logs in with the new password
+      if (_currentMember == null && _client.auth.currentSession != null) {
+        await _client.auth.signOut();
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------------------
+
+  /// Loads the logged-in user's row from `profiles`.
+  /// Returns an error message if the account is not active.
+  Future<String?> _loadMember() async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      _currentMember = null;
+      return 'Session expired. Please log in again.';
     }
 
-    final updated = current.copyWith(
-      fullName: fullName.trim(),
-      email: newKey,
-      phone: phone.trim(),
-    );
+    final profile = await _client
+        .from('profiles')
+        .select()
+        .eq('id', user.id)
+        .single();
 
-    // Move the account if the email changed
-    if (newKey != oldKey) {
-      _passwords[newKey] = _passwords.remove(oldKey)!;
-      _members.remove(oldKey);
+    final member = Member.fromProfile(profile, email: user.email ?? '');
+
+    if (!member.isAccountActive) {
+      await _client.auth.signOut();
+      _currentMember = null;
+      return 'Your account is ${member.accountStatus}. '
+          'Please contact the club.';
     }
-    _members[newKey] = updated;
-    _currentMember = updated;
-    _setLoading(false);
+
+    _currentMember = member;
     return null;
   }
 
-  void logout() {
-    _currentMember = null;
-    notifyListeners();
+  /// "+20 100-123 4567" -> "+201001234567"
+  /// "+20 101 234 5678" / "00201012345678" -> "01012345678"
+  String _normalizePhone(String phone) {
+    var p = phone.replaceAll(RegExp(r'[\s\-()]'), '');
+    if (p.startsWith('+20')) p = '0${p.substring(3)}';
+    if (p.startsWith('0020')) p = '0${p.substring(4)}';
+    return p;
   }
-  /// Mock: always succeeds, so the app never reveals which emails
-  /// are registered. Backend later: send a reset link to this email.
-  Future<void> requestPasswordReset(String email) async {
-    await Future.delayed(const Duration(milliseconds: 800));
+
+  String _authErrorMessage(AuthException e) {
+    final message = e.message.toLowerCase();
+
+    if (e.code == 'invalid_credentials' ||
+        message.contains('invalid login')) {
+      return 'Incorrect email or password.';
+    }
+    if (e.code == 'email_not_confirmed' || message.contains('not confirmed')) {
+      return 'Please confirm your email first, then log in.';
+    }
+    if (e.code == 'user_already_exists' ||
+        message.contains('already registered')) {
+      return 'An account with this email already exists.';
+    }
+    // The trigger failed -> phone is UNIQUE in `profiles`
+    if (message.contains('database error saving new user')) {
+      return 'This phone number is already registered.';
+    }
+    if (e.code == 'weak_password') {
+      return 'Password is too weak. Use letters and numbers.';
+    }
+    if (e.statusCode == '429') {
+      return 'Too many attempts. Please wait a moment and try again.';
+    }
+    return e.message;
   }
 
   void _setLoading(bool value) {

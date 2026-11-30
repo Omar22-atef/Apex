@@ -68,11 +68,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     _showMessage('Account created! Welcome to Smart Club.');
-    // TODO (step 8): go to the member Home screen instead
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      AppRoutes.home,
-          (route) => false,
-    );
+    // Back to the AuthGate, which now shows the right home page
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
