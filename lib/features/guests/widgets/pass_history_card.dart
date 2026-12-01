@@ -1,21 +1,18 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_constants.dart';
 import '../models/guest_pass_model.dart';
 
 class PassHistoryCard extends StatelessWidget {
-  const PassHistoryCard({
-    super.key,
-    required this.record,
-    this.onTap,
-  });
+  const PassHistoryCard({super.key, required this.record, this.onTap});
 
   final GuestPassRecord record;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final isCompleted = record.status == GuestPassStatus.completed;
-
+    final isUnavailable =
+        record.status == GuestPassStatus.inactive || record.isExpired;
     return Material(
       color: AppColors.surfaceLight,
       borderRadius: AppRadius.medium,
@@ -36,7 +33,7 @@ class PassHistoryCard extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: isCompleted
+                      color: isUnavailable
                           ? AppColors.surfaceMuted
                           : AppColors.limeNeon.withValues(alpha: 0.20),
                       shape: BoxShape.circle,
@@ -46,7 +43,7 @@ class PassHistoryCard extends StatelessWidget {
                       record.initials,
                       style: AppTextStyles.labelLarge.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: isCompleted
+                        color: isUnavailable
                             ? AppColors.onSurface
                             : AppColors.surfaceDark,
                       ),
@@ -75,8 +72,12 @@ class PassHistoryCard extends StatelessWidget {
                       ],
                     ),
                   ),
+
                   const SizedBox(width: AppSpacing.spaceSm),
-                  _StatusBadge(status: record.status),
+                  _StatusBadge(
+                    status: record.status,
+                    isExpired: record.isExpired,
+                  ),
                   if (onTap != null) ...[
                     const SizedBox(width: AppSpacing.spaceXs),
                     const Icon(
@@ -88,10 +89,7 @@ class PassHistoryCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.itemSpacing),
-              const Divider(
-                color: AppColors.surfaceContainer,
-                height: 1,
-              ),
+              const Divider(color: AppColors.surfaceContainer, height: 1),
               const SizedBox(height: AppSpacing.spaceSm),
               Row(
                 children: [
@@ -119,56 +117,42 @@ class PassHistoryCard extends StatelessWidget {
 }
 
 class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.status});
+  const _StatusBadge({required this.status, required this.isExpired});
 
   final GuestPassStatus status;
+  final bool isExpired;
 
   @override
   Widget build(BuildContext context) {
-    if (status == GuestPassStatus.completed) {
-      return Container(
-        height: AppDimensions.statusPillHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceMuted,
-          borderRadius: AppRadius.pill,
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          'Completed',
-          style: AppTextStyles.labelCaps.copyWith(
-            color: AppColors.onSurfaceVariant,
-          ),
-        ),
-      );
+    final String label;
+    final Color backgroundColor;
+    final Color textColor;
+
+    if (status == GuestPassStatus.inactive) {
+      label = 'Inactive';
+      backgroundColor = AppColors.surfaceMuted;
+      textColor = AppColors.onSurfaceVariant;
+    } else if (isExpired) {
+      label = 'Expired';
+      backgroundColor = AppColors.surfaceMuted;
+      textColor = AppColors.onSurfaceVariant;
+    } else {
+      label = 'Active';
+      backgroundColor = AppColors.limeNeon.withValues(alpha: 0.20);
+      textColor = AppColors.onSurface;
     }
 
     return Container(
       height: AppDimensions.statusPillHeight,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: AppColors.limeNeon.withValues(alpha: 0.20),
+        color: backgroundColor,
         borderRadius: AppRadius.pill,
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: AppDimensions.statusDotSize,
-            height: AppDimensions.statusDotSize,
-            decoration: const BoxDecoration(
-              color: AppColors.secondary,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.spaceXs),
-          Text(
-            'Active',
-            style: AppTextStyles.labelCaps.copyWith(
-              color: AppColors.onSurface,
-            ),
-          ),
-        ],
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        style: AppTextStyles.labelCaps.copyWith(color: textColor),
       ),
     );
   }

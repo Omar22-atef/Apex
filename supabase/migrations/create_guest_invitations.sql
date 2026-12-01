@@ -1,4 +1,3 @@
-
 -- =====================================
 -- CREATE GUEST INVITATIONS TABLE
 -- =====================================
@@ -26,12 +25,20 @@ CREATE TABLE public.guest_invitations (
             )
         ),
 
+    -- NEW: Unique token encoded in the QR code
+    qr_token UUID NOT NULL UNIQUE
+        DEFAULT gen_random_uuid(),
+
     status TEXT NOT NULL DEFAULT 'active'
         CHECK (
             status IN ('active', 'inactive')
         ),
 
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    -- NEW: Automatically expires 24 hours after creation
+    expires_at TIMESTAMPTZ NOT NULL
+        DEFAULT (NOW() + INTERVAL '24 hours')
 
 );
 
