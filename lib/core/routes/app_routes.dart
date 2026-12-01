@@ -31,7 +31,8 @@ import '../../features/auth/screens/register_screen.dart';
 import '../../features/auth/widgets/auth_gate.dart';
 import '../../features/profile/screens/edit_profile_screen.dart';
 import '../../features/profile/screens/profile_screen.dart';
-
+import '../../features/home/screens/home_screen.dart';
+import '../../features/splash/screens/splash_screen.dart';
 class CreateGuestPassArgs {
   const CreateGuestPassArgs({
     required this.remainingPasses,
@@ -70,7 +71,9 @@ class AppRoutes {
   AppRoutes._();
 
   // Shell
-  static const String home = '/';
+  static const String home = '/';            // animated splash (app start)
+  static const String welcome = '/welcome';  // landing page (guest) / AuthGate (logged in)
+  static const String main = '/main';        // direct entry to AuthGate
   // Auth
   static const String login = '/login';
   static const String register = '/register';
@@ -113,8 +116,13 @@ class AppRoutes {
     final args = settings.arguments;
 
     switch (settings.name) {
-      // Shell
       case home:
+        return _route(const SplashScreen(), settings);
+
+      case welcome:
+        return _route(const HomeScreen(), settings);
+
+      case main:
         return _route(const AuthGate(), settings);
     // Auth
       case login:
