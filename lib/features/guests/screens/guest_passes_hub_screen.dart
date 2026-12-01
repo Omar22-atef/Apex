@@ -59,15 +59,6 @@ class _GuestPassesHubScreenState extends State<GuestPassesHubScreen> {
         return Scaffold(
           backgroundColor: AppColors.surface,
           appBar: AppBar(
-            backgroundColor: AppColors.surface.withValues(alpha: 0.92),
-                    AppDimensions.minimumTouchTarget,
-                    AppDimensions.minimumTouchTarget,
-                  ),
-                ),
-                icon: const Icon(
-              'Guest Passes',
-              style: AppTextStyles.headlineSmall.copyWith(
-                color: AppColors.onSurface,
   automaticallyImplyLeading: false,
   backgroundColor: AppColors.surface.withValues(alpha: 0.92),
   title: Text(
