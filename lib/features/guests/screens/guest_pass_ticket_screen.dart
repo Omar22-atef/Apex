@@ -1,9 +1,17 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/constants/app_constants.dart';
 import '../models/guest_pass_model.dart';
 import '../widgets/guest_pass_ticket_card.dart';
+
+import 'package:share_plus/share_plus.dart';
+import 'package:printing/printing.dart';
+
+import '../services/guest_pass_pdf_service.dart';
 
 class GuestPassTicketScreen extends StatefulWidget {
   const GuestPassTicketScreen({
@@ -21,48 +29,184 @@ class GuestPassTicketScreen extends StatefulWidget {
 
 class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
   bool _isCopied = false;
+  bool _isBusy = false;
   Timer? _copyResetTimer;
+  Timer? _countdownTimer;
+  String _sponsorName = 'Club Member';
+  String _sponsorMembershipNumber = 'Unavailable';
+  bool _isLoadingProfile = true;
+
+  @override
+  void initState() {
+    super.initState();
+      _loadSponsorProfile();
+
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  Duration get _remainingDuration {
+    final remaining = widget.record.expiresAt.difference(DateTime.now());
+
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
 
   @override
   void dispose() {
     _copyResetTimer?.cancel();
+    _countdownTimer?.cancel();
     super.dispose();
   }
 
-  void _handleCopyLink() {
-    final cleanId = widget.record.passCode.replaceAll('#', '');
-    Clipboard.setData(
-      ClipboardData(
-        text:
-            'https://smartclub.app/pass/$cleanId?guest=${Uri.encodeComponent(widget.record.guestName)}',
-      ),
+  String get _pdfFileName {
+    final safeCode = widget.record.passCode.replaceAll(
+      RegExp(r'[^a-zA-Z0-9_-]'),
+      '',
     );
-    _copyResetTimer?.cancel();
-    setState(() => _isCopied = true);
-    _copyResetTimer = Timer(const Duration(milliseconds: 2200), () {
-      if (mounted) setState(() => _isCopied = false);
+
+    return 'SmartClub_GuestPass_$safeCode.pdf';
+  }
+
+  Future<void> _handleCopyLink() async {
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.record.qrToken));
+
+      if (!mounted) return;
+
+      _copyResetTimer?.cancel();
+
+      setState(() => _isCopied = true);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Guest QR token copied successfully.')),
+      );
+
+      _copyResetTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) {
+          setState(() => _isCopied = false);
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not copy token: $error')));
+    }
+  }
+
+  Future<void> _handleSharePass() async {
+    if (_isBusy) return;
+
+    setState(() => _isBusy = true);
+
+    try {
+      final record = widget.record;
+      final pdfBytes = await GuestPassPdfService.generate(record);
+
+      final renderObject = context.findRenderObject();
+
+      final Rect? shareOrigin =
+          renderObject is RenderBox && renderObject.hasSize
+          ? renderObject.localToGlobal(Offset.zero) & renderObject.size
+          : null;
+
+      await SharePlus.instance.share(
+        ShareParams(
+          title: 'Smart Club Guest Invitation',
+          text:
+              'Guest invitation for ${record.guestName}. '
+              'Visit date: ${record.visitDate}. '
+              'The attached PDF contains the reusable QR pass.',
+          files: [XFile.fromData(pdfBytes, mimeType: 'application/pdf')],
+          fileNameOverrides: [_pdfFileName],
+          sharePositionOrigin: shareOrigin,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not share guest pass: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isBusy = false);
+      }
+    }
+  }
+
+  Future<void> _handleDownloadPdf() async {
+    if (_isBusy) return;
+
+    setState(() => _isBusy = true);
+
+    try {
+      final pdfBytes = await GuestPassPdfService.generate(widget.record);
+
+      await Printing.layoutPdf(onLayout: (_) async => pdfBytes);
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not generate PDF: $error')));
+    } finally {
+      if (mounted) {
+        setState(() => _isBusy = false);
+      }
+    }
+  }
+
+  Future<void> _loadSponsorProfile() async {
+  try {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('No authenticated user found.');
+    }
+
+    final profile = await client
+        .from('profiles')
+        .select('full_name, membership_number')
+        .eq('id', user.id)
+        .maybeSingle();
+
+    if (profile == null) {
+      throw Exception('Member profile not found.');
+    }
+
+    if (!mounted) return;
+
+    setState(() {
+      _sponsorName =
+          (profile['full_name'] as String?)?.trim().isNotEmpty == true
+              ? (profile['full_name'] as String).trim()
+              : 'Club Member';
+
+      _sponsorMembershipNumber =
+          (profile['membership_number'] as String?)?.trim().isNotEmpty == true
+              ? (profile['membership_number'] as String).trim()
+              : 'Unavailable';
+
+      _isLoadingProfile = false;
     });
-  }
+  } catch (error) {
+    if (!mounted) return;
 
-  void _handleSharePass() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Prepared Smart Club One-Day Pass for ${widget.record.guestName} (${widget.record.visitDate}).',
-        ),
-      ),
-    );
-  }
+    setState(() {
+      _sponsorName = 'Club Member';
+      _sponsorMembershipNumber = 'Unavailable';
+      _isLoadingProfile = false;
+    });
 
-  void _handleDownloadPdf() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Downloading encrypted Guest Pass PDF (${widget.record.passCode})...',
-        ),
-      ),
-    );
+    debugPrint('Error loading sponsor profile: $error');
   }
+}
 
   @override
   Widget build(BuildContext context) {
@@ -141,12 +285,27 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
               ],
 
               // 1. Dynamic QR Pass Ticket Card
+              if (_isLoadingProfile)
+  const Padding(
+    padding: EdgeInsets.all(32),
+    child: Center(
+      child: CircularProgressIndicator(),
+    ),
+  )
+              else
               GuestPassTicketCard(
                 guestName: record.guestName,
                 visitDate: record.visitDate,
-                passId: record.passCode,
-                sponsorName: record.sponsorName,
-                sponsorId: record.sponsorId,
+                invitationCode: record.passCode,
+                sponsorName: _sponsorName,
+                sponsorMembershipNumber: _sponsorMembershipNumber,
+
+        
+                // New QR validity properties
+                qrData: record.qrToken,
+                expiresAt: record.expiresAt,
+                remaining: _remainingDuration,
+                isExpired: record.isExpired,
               ),
               const SizedBox(height: AppSpacing.spaceMd),
 
@@ -254,13 +413,11 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
                   boxShadow: AppEffects.limeActiveGlow,
                 ),
                 child: ElevatedButton.icon(
-                  onPressed: _handleSharePass,
+                  onPressed: _isBusy ? null : _handleSharePass,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.limeNeon,
                     foregroundColor: AppColors.surfaceDark,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppRadius.pill,
-                    ),
+                    shape: RoundedRectangleBorder(borderRadius: AppRadius.pill),
                     elevation: 0,
                   ),
                   icon: const Icon(Icons.share, size: 20),
@@ -281,7 +438,7 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
                     child: SizedBox(
                       height: AppDimensions.inputHeight,
                       child: ElevatedButton.icon(
-                        onPressed: _handleCopyLink,
+                        onPressed: _isBusy ? null : _handleCopyLink,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.surfaceDark,
                           foregroundColor: AppColors.pureWhite,
@@ -295,7 +452,7 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
                         ),
                         icon: const Icon(Icons.content_copy, size: 18),
                         label: Text(
-                          _isCopied ? 'Copied!' : 'Copy Link',
+                          _isCopied ? 'Copied!' : 'Copy QR Token',
                           style: AppTextStyles.labelLarge.copyWith(
                             color: AppColors.pureWhite,
                           ),
@@ -308,7 +465,7 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
                     child: SizedBox(
                       height: AppDimensions.inputHeight,
                       child: ElevatedButton.icon(
-                        onPressed: _handleDownloadPdf,
+                        onPressed: _isBusy ? null : _handleDownloadPdf,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.surfaceLight,
                           foregroundColor: AppColors.onSurface,

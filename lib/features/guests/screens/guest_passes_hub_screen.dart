@@ -1,12 +1,23 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_constants.dart';
 import '../../../core/routes/app_routes.dart';
 import '../models/guest_pass_model.dart';
 import '../services/guest_pass_controller.dart';
 import '../widgets/pass_history_card.dart';
 
-class GuestPassesHubScreen extends StatelessWidget {
+class GuestPassesHubScreen extends StatefulWidget {
   const GuestPassesHubScreen({super.key});
+  @override
+  State<GuestPassesHubScreen> createState() => _GuestPassesHubScreenState();
+}
+
+class _GuestPassesHubScreenState extends State<GuestPassesHubScreen> {
+  @override
+  void initState() {
+    super.initState();
+    GuestPassController.instance.loadHistory();
+  }
 
   void _openCreatePassForm(
     BuildContext context,
@@ -41,7 +52,7 @@ class GuestPassesHubScreen extends StatelessWidget {
       builder: (context, _) {
         final historyPasses = controller.history;
         final remainingPasses = controller.remainingPasses;
-        final canGenerate = controller.canGenerate;
+        final canGenerate = controller.hasLoaded && controller.canGenerate;
 
         return Scaffold(
           backgroundColor: AppColors.surface,
@@ -80,10 +91,7 @@ class GuestPassesHubScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: AppColors.surfaceDark,
-                    border: Border.all(
-                      color: AppColors.surfaceDark,
-                      width: 2,
-                    ),
+                    border: Border.all(color: AppColors.surfaceDark, width: 2),
                   ),
                   alignment: Alignment.center,
                   child: Text(
@@ -153,7 +161,31 @@ class GuestPassesHubScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.itemSpacing),
 
                   // 4. All Issued Passes Roster
-                  if (historyPasses.isEmpty)
+                  if (controller.isLoading && !controller.hasLoaded)
+                    const Padding(
+                      padding: EdgeInsets.all(AppSpacing.spaceXl),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (controller.errorMessage != null &&
+                      !controller.hasLoaded)
+                    Column(
+                      children: [
+                        Text(
+                          'Could not load guest passes.',
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.spaceSm),
+                        TextButton(
+                          onPressed: () {
+                            controller.loadHistory(forceRefresh: true);
+                          },
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    )
+                  else if (historyPasses.isEmpty)
                     _buildEmptyState()
                   else
                     Column(
@@ -302,9 +334,7 @@ class GuestPassesHubScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.only(top: AppSpacing.itemSpacing),
                 decoration: const BoxDecoration(
-                  border: Border(
-                    top: AppEffects.darkHairline,
-                  ),
+                  border: Border(top: AppEffects.darkHairline),
                 ),
                 child: Row(
                   children: [
@@ -354,9 +384,7 @@ class GuestPassesHubScreen extends StatelessWidget {
         alignment: Alignment.center,
         child: Text(
           'History ($count)',
-          style: AppTextStyles.labelMedium.copyWith(
-            color: AppColors.limeNeon,
-          ),
+          style: AppTextStyles.labelMedium.copyWith(color: AppColors.limeNeon),
         ),
       ),
     );

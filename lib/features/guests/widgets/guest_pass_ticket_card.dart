@@ -1,26 +1,120 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
 import '../../../core/constants/app_constants.dart';
 
-class GuestPassTicketCard extends StatelessWidget {
+class GuestPassTicketCard extends StatefulWidget {
   const GuestPassTicketCard({
     super.key,
     required this.guestName,
     required this.visitDate,
-    this.passId = '#GP-9410-B',
-    this.sponsorName = 'Alex Vance',
-    this.sponsorId = '#SC-88294',
+    required this.qrData,
+    required this.expiresAt,
+    required this.remaining,
+    required this.isExpired,
+    required this.invitationCode,
+    required this.sponsorName,
+    required this.sponsorMembershipNumber,
   });
 
   final String guestName;
   final String visitDate;
-  final String passId;
+  final String invitationCode;
   final String sponsorName;
-  final String sponsorId;
+  final String sponsorMembershipNumber;
+  final String qrData;
+
+  final DateTime expiresAt;
+
+  // Retained for compatibility with existing call sites.
+  // The live countdown is calculated directly from expiresAt.
+  final Duration remaining;
+
+  final bool isExpired;
+
+  @override
+  State<GuestPassTicketCard> createState() => _GuestPassTicketCardState();
+}
+
+class _GuestPassTicketCardState extends State<GuestPassTicketCard> {
+  Timer? _countdownTimer;
+  late Duration _remainingTime;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _remainingTime = _calculateRemaining();
+    _startCountdown();
+  }
+
+  @override
+  void didUpdateWidget(covariant GuestPassTicketCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.expiresAt != widget.expiresAt ||
+        oldWidget.isExpired != widget.isExpired) {
+      _startCountdown();
+    }
+  }
+
+  Duration _calculateRemaining() {
+    if (widget.isExpired) {
+      return Duration.zero;
+    }
+
+    final difference = widget.expiresAt.difference(DateTime.now());
+
+    return difference.isNegative ? Duration.zero : difference;
+  }
+
+  void _startCountdown() {
+    _countdownTimer?.cancel();
+
+    _remainingTime = _calculateRemaining();
+
+    if (_remainingTime == Duration.zero) {
+      return;
+    }
+
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final updatedRemaining = _calculateRemaining();
+
+      if (!mounted) return;
+
+      setState(() {
+        _remainingTime = updatedRemaining;
+      });
+
+      if (updatedRemaining == Duration.zero) {
+        _countdownTimer?.cancel();
+      }
+    });
+  }
+
+  bool get _isExpired => widget.isExpired || _remainingTime == Duration.zero;
+
+  String _formatDuration(Duration duration) {
+    final hours = duration.inHours.toString().padLeft(2, '0');
+    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+
+    return '$hours:$minutes:$seconds';
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final displayGuestName =
-        guestName.trim().isEmpty ? 'Guest Name' : guestName.trim();
+    final displayGuestName = widget.guestName.trim().isEmpty
+        ? 'Guest Name'
+        : widget.guestName.trim();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,7 +144,7 @@ class GuestPassTicketCard extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.spaceXs),
                   Text(
-                    'Encrypted Dynamic QR',
+                    '24-HOUR REUSABLE QR',
                     style: AppTextStyles.labelCaps.copyWith(
                       color: AppColors.secondaryFixedDim,
                     ),
@@ -60,6 +154,7 @@ class GuestPassTicketCard extends StatelessWidget {
             ],
           ),
         ),
+
         const SizedBox(height: AppSpacing.itemSpacing),
 
         // Ticket Card
@@ -119,7 +214,7 @@ class GuestPassTicketCard extends StatelessWidget {
                             borderRadius: AppRadius.pill,
                           ),
                           child: Text(
-                            'TURNSTILE READY',
+                            '24-HOUR VALIDITY',
                             style: AppTextStyles.labelCaps.copyWith(
                               fontSize: 10,
                               color: AppColors.limeNeon,
@@ -128,6 +223,7 @@ class GuestPassTicketCard extends StatelessWidget {
                         ),
                       ],
                     ),
+
                     const SizedBox(height: AppSpacing.spaceMd),
 
                     // Credentials Matrix
@@ -137,7 +233,7 @@ class GuestPassTicketCard extends StatelessWidget {
                           child: _CredentialBox(
                             header: 'AUTHORIZED GUEST',
                             value: displayGuestName,
-                            footer: 'ID: $passId',
+                            footer: 'ID: ${widget.invitationCode}',
                             footerColor: AppColors.textMuted,
                           ),
                         ),
@@ -145,13 +241,14 @@ class GuestPassTicketCard extends StatelessWidget {
                         Expanded(
                           child: _CredentialBox(
                             header: 'CLUB SPONSOR',
-                            value: sponsorName,
-                            footer: sponsorId,
+                            value: widget.sponsorName,
+                            footer: 'MEMBER NO: ${widget.sponsorMembershipNumber}',
                             footerColor: AppColors.limeNeon,
                           ),
                         ),
                       ],
                     ),
+
                     const SizedBox(height: AppSpacing.itemSpacing),
 
                     // Date Validity Row
@@ -186,7 +283,7 @@ class GuestPassTicketCard extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  visitDate,
+                                  widget.visitDate,
                                   style: AppTextStyles.bodyMedium.copyWith(
                                     color: AppColors.pureWhite,
                                     fontWeight: FontWeight.w500,
@@ -214,6 +311,7 @@ class GuestPassTicketCard extends StatelessWidget {
                         ],
                       ),
                     ),
+
                     const SizedBox(height: AppSpacing.spaceMd),
 
                     // Perforated Cut Visual Divider
@@ -263,9 +361,10 @@ class GuestPassTicketCard extends StatelessWidget {
                         ],
                       ),
                     ),
+
                     const SizedBox(height: AppSpacing.spaceMd),
 
-                    // Scannable High-Contrast QR Box
+                    // QR Code Section
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(AppSpacing.spaceMd),
@@ -275,6 +374,7 @@ class GuestPassTicketCard extends StatelessWidget {
                       ),
                       child: Column(
                         children: [
+                          // QR Code
                           Container(
                             padding: const EdgeInsets.all(
                               AppDimensions.qrContainerPadding,
@@ -283,15 +383,46 @@ class GuestPassTicketCard extends StatelessWidget {
                               color: AppColors.surfaceLight,
                               borderRadius: AppRadius.standard,
                             ),
-                            child: const SizedBox(
+                            child: SizedBox(
                               width: 176,
                               height: 176,
-                              child: CustomPaint(
-                                painter: _SmartClubQrPainter(),
-                              ),
+                              child: _isExpired
+                                  ? const Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.timer_off_outlined,
+                                            size: 42,
+                                            color: Colors.red,
+                                          ),
+                                          SizedBox(height: 8),
+                                          Text(
+                                            'QR EXPIRED',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.red,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : QrImageView(
+                                      data: widget.qrData,
+                                      version: QrVersions.auto,
+                                      size: 176,
+                                      backgroundColor: Colors.white,
+                                    ),
                             ),
                           ),
+
+                          // Live Countdown - directly below QR
+                          _buildCountdown(),
+
                           const SizedBox(height: AppSpacing.itemSpacing),
+
+                          // QR Status Badge
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: AppSpacing.itemSpacing,
@@ -304,15 +435,21 @@ class GuestPassTicketCard extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
-                                  Icons.verified_user,
+                                Icon(
+                                  _isExpired
+                                      ? Icons.timer_off_outlined
+                                      : Icons.verified_user,
                                   size: 16,
-                                  color: AppColors.secondary,
+                                  color: _isExpired
+                                      ? Colors.red
+                                      : AppColors.secondary,
                                 ),
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    'Pass Verified • Ready for Turnstile',
+                                    _isExpired
+                                        ? 'Invitation Expired'
+                                        : 'Reusable QR • Valid for 24 Hours',
                                     style: AppTextStyles.labelCaps.copyWith(
                                       color: AppColors.onSurface,
                                     ),
@@ -324,6 +461,7 @@ class GuestPassTicketCard extends StatelessWidget {
                         ],
                       ),
                     ),
+
                     const SizedBox(height: AppSpacing.spaceMd),
 
                     // Footer ID Requirement Note
@@ -337,6 +475,19 @@ class GuestPassTicketCard extends StatelessWidget {
                         color: AppColors.textMuted,
                       ),
                     ),
+
+                    const SizedBox(height: AppSpacing.spaceXs),
+
+                    // Expiration Information
+                    Text(
+                      _isExpired
+                          ? 'This invitation has expired.'
+                          : 'Expires in ${_formatDuration(_remainingTime)}',
+                      style: AppTextStyles.labelMedium.copyWith(
+                        color: _isExpired ? Colors.red : AppColors.onSurface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -344,6 +495,42 @@ class GuestPassTicketCard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCountdown() {
+    final color = _isExpired ? Colors.red : Colors.green.shade700;
+
+    return Container(
+      margin: const EdgeInsets.only(top: AppSpacing.itemSpacing),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      decoration: BoxDecoration(
+        color: _isExpired
+            ? Colors.red.withValues(alpha: 0.08)
+            : Colors.green.withValues(alpha: 0.08),
+        borderRadius: AppRadius.medium,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            _isExpired ? Icons.timer_off_outlined : Icons.timer_outlined,
+            color: color,
+            size: 20,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            _isExpired
+                ? 'QR CODE EXPIRED'
+                : 'EXPIRES IN ${_formatDuration(_remainingTime)}',
+            style: AppTextStyles.labelCaps.copyWith(
+              color: color,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -374,9 +561,7 @@ class _CredentialBox extends StatelessWidget {
         children: [
           Text(
             header,
-            style: AppTextStyles.labelCaps.copyWith(
-              color: AppColors.textMuted,
-            ),
+            style: AppTextStyles.labelCaps.copyWith(color: AppColors.textMuted),
           ),
           const SizedBox(height: 2),
           Text(
@@ -414,129 +599,24 @@ class _DashedLinePainter extends CustomPainter {
 
     const dashWidth = 6.0;
     const dashSpace = 4.0;
+
     double startX = 0;
+
     while (startX < size.width) {
+      final endX = (startX + dashWidth).clamp(0.0, size.width);
+
       canvas.drawLine(
         Offset(startX, size.height / 2),
-        Offset(startX + dashWidth, size.height / 2),
+        Offset(endX, size.height / 2),
         paint,
       );
+
       startX += dashWidth + dashSpace;
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DashedLinePainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-class _SmartClubQrPainter extends CustomPainter {
-  const _SmartClubQrPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.width / 160.0;
-    canvas.save();
-    canvas.scale(scale, scale);
-
-    final darkPaint = Paint()..color = AppColors.midnightBlack;
-    final whitePaint = Paint()..color = AppColors.pureWhite;
-    final limePaint = Paint()..color = AppColors.limeNeon;
-
-    void drawFinder(double x, double y) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, y, 40, 40),
-          const Radius.circular(4),
-        ),
-        darkPaint,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x + 8, y + 8, 24, 24),
-          const Radius.circular(2),
-        ),
-        whitePaint,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x + 14, y + 14, 12, 12),
-          const Radius.circular(1),
-        ),
-        darkPaint,
-      );
-    }
-
-    drawFinder(10, 10);
-    drawFinder(110, 10);
-    drawFinder(10, 110);
-
-    const modules = <List<double>>[
-      [60, 12, 8, 8],
-      [76, 12, 12, 8],
-      [94, 24, 8, 14],
-      [60, 28, 14, 8],
-      [78, 32, 8, 16],
-      [20, 60, 8, 12],
-      [36, 66, 14, 8],
-      [18, 84, 12, 8],
-      [38, 80, 10, 16],
-      [60, 58, 16, 16],
-      [84, 58, 8, 8],
-      [100, 62, 12, 8],
-      [120, 60, 8, 14],
-      [136, 70, 14, 8],
-      [62, 82, 12, 14],
-      [82, 76, 18, 8],
-      [108, 80, 8, 18],
-      [124, 88, 16, 10],
-      [60, 104, 10, 10],
-      [80, 100, 8, 16],
-      [96, 112, 16, 8],
-      [120, 110, 10, 10],
-      [138, 106, 12, 8],
-      [64, 128, 14, 8],
-      [86, 126, 8, 14],
-      [102, 132, 18, 8],
-      [128, 128, 10, 12],
-      [142, 124, 8, 16],
-    ];
-
-    for (final m in modules) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(m[0], m[1], m[2], m[3]),
-          const Radius.circular(1),
-        ),
-        darkPaint,
-      );
-    }
-
-    // Center Lime Brand Badge
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(68, 68, 24, 24),
-        const Radius.circular(4),
-      ),
-      limePaint,
-    );
-
-    final checkPaint = Paint()
-      ..color = AppColors.midnightBlack
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path()
-      ..moveTo(75, 80)
-      ..lineTo(79, 84)
-      ..lineTo(85, 76);
-    canvas.drawPath(path, checkPaint);
-
-    canvas.restore();
+  bool shouldRepaint(covariant _DashedLinePainter oldDelegate) {
+    return oldDelegate.color != color;
   }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
