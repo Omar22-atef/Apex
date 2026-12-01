@@ -5,6 +5,7 @@ import '../../../core/utils/app_formatters.dart';
 import '../controllers/booking_controller.dart';
 import '../models/booking_model.dart';
 import '../widgets/booking_card.dart';
+import '../../profile/widgets/profile_app_bar_action.dart';
 
 class MyBookingsScreen extends StatefulWidget {
   const MyBookingsScreen({super.key});
@@ -120,7 +121,12 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My Bookings')),
+      appBar: AppBar(
+        title: const Text('My Bookings'),
+        actions: const [
+          ProfileAppBarAction(),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {

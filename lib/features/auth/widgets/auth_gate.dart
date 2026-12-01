@@ -5,7 +5,6 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../admin/screens/admin_dashboard_screen.dart';
 import '../screens/login_screen.dart';
 import '../services/auth_controller.dart';
-import '../../../core/routes/app_routes.dart';
 
 /// Decides what the user sees:
 /// no session -> Login, admin -> Admin Dashboard, member -> Member app.
@@ -18,7 +17,7 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   final _auth = AuthController.instance;
-  late final Future<void> _restore = _auth.restoreSession();
+ late final Future<void> _restore = _auth.restoreSession();
 
   @override
   Widget build(BuildContext context) {
@@ -38,10 +37,8 @@ class _AuthGateState extends State<AuthGate> {
             if (member.isAdmin) {
               return const AdminDashboardScreen();
             }
-            return const _TestOverlayButton(
-              isLogout: false,
-              child: MainShellScreen(),
-            );
+
+            return const MainShellScreen();
           },
         );
       },
@@ -59,43 +56,6 @@ class _SplashView extends StatelessWidget {
       body: Center(
         child: CircularProgressIndicator(color: AppColors.limeNeon),
       ),
-    );
-  }
-}
-
-/// Temporary logout button for testing.
-/// Temporary test button: members -> Profile, admins -> Logout.
-class _TestOverlayButton extends StatelessWidget {
-  const _TestOverlayButton({required this.child, required this.isLogout});
-
-  final Widget child;
-  final bool isLogout;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        child,
-        Positioned(
-          left: 12,
-          bottom: 90,
-          child: FloatingActionButton.small(
-            heroTag: 'test_overlay_button',
-            backgroundColor: isLogout ? AppColors.error : AppColors.limeNeon,
-            foregroundColor:
-            isLogout ? AppColors.pureWhite : AppColors.midnightBlack,
-            tooltip: isLogout ? 'Logout (test)' : 'My Profile',
-            onPressed: () {
-              if (isLogout) {
-                AuthController.instance.logout();
-              } else {
-                Navigator.of(context).pushNamed(AppRoutes.profile);
-              }
-            },
-            child: Icon(isLogout ? Icons.logout : Icons.person),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -6,6 +6,7 @@ import '../../notifications/widgets/notification_bell_button.dart';
 import '../controllers/facility_controller.dart';
 import '../models/facility_model.dart';
 import '../widgets/facility_card.dart';
+import '../../profile/widgets/profile_app_bar_action.dart';
 
 class FacilitiesScreen extends StatefulWidget {
   const FacilitiesScreen({super.key});
@@ -148,6 +149,7 @@ class _FacilitiesScreenState extends State<FacilitiesScreen> {
         title: const Text('Facilities'),
         actions: const [
           NotificationBellButton(),
+          ProfileAppBarAction(),
           SizedBox(width: AppSpacing.spaceXs),
         ],
       ),

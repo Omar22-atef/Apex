@@ -422,7 +422,7 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
                   ),
                   icon: const Icon(Icons.share, size: 20),
                   label: Text(
-                    'SHARE VIA WHATSAPP / MESSAGES',
+                    'SHARE GUEST PASS',
                     style: AppTextStyles.labelLarge.copyWith(
                       fontWeight: FontWeight.w700,
                       color: AppColors.surfaceDark,

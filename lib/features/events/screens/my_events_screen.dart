@@ -4,6 +4,7 @@ import '../../../core/constants/app_constants.dart';
 import '../controllers/events_controller.dart';
 import '../models/event_registration_model.dart';
 import '../widgets/event_registration_card.dart';
+import '../../profile/widgets/profile_app_bar_action.dart';
 
 class MyEventsScreen extends StatefulWidget {
   const MyEventsScreen({super.key});
@@ -118,7 +119,10 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My Events')),
+      appBar: AppBar(title: const Text('My Events'), actions: const [
+        ProfileAppBarAction(),
+        SizedBox(width: AppSpacing.spaceXs),
+      ]),
       body: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {

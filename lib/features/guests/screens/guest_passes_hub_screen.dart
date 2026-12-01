@@ -5,6 +5,8 @@ import '../../../core/routes/app_routes.dart';
 import '../models/guest_pass_model.dart';
 import '../services/guest_pass_controller.dart';
 import '../widgets/pass_history_card.dart';
+import '../../profile/widgets/profile_app_bar_action.dart';
+
 
 class GuestPassesHubScreen extends StatefulWidget {
   const GuestPassesHubScreen({super.key});
@@ -58,52 +60,27 @@ class _GuestPassesHubScreenState extends State<GuestPassesHubScreen> {
           backgroundColor: AppColors.surface,
           appBar: AppBar(
             backgroundColor: AppColors.surface.withValues(alpha: 0.92),
-            leadingWidth: 56,
-            leading: Padding(
-              padding: const EdgeInsets.only(left: AppSpacing.spaceSm),
-              child: IconButton(
-                onPressed: () => Navigator.maybePop(context),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(
                     AppDimensions.minimumTouchTarget,
                     AppDimensions.minimumTouchTarget,
                   ),
                 ),
                 icon: const Icon(
-                  Icons.arrow_back,
-                  color: AppColors.onSurface,
-                  size: 24,
-                ),
-              ),
-            ),
-            title: Text(
               'Guest Passes',
               style: AppTextStyles.headlineSmall.copyWith(
                 color: AppColors.onSurface,
-              ),
-            ),
-            actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.marginMobile),
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.surfaceDark,
-                    border: Border.all(color: AppColors.surfaceDark, width: 2),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    'AV',
-                    style: AppTextStyles.labelCaps.copyWith(
-                      color: AppColors.limeNeon,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+  automaticallyImplyLeading: false,
+  backgroundColor: AppColors.surface.withValues(alpha: 0.92),
+  title: Text(
+    'Guest Passes',
+    style: AppTextStyles.headlineSmall.copyWith(
+      color: AppColors.onSurface,
+    ),
+  ),
+  actions: const [
+     ProfileAppBarAction(),
+    
+  ],
+),
           body: SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(
@@ -204,6 +181,7 @@ class _GuestPassesHubScreenState extends State<GuestPassesHubScreen> {
                         );
                       }),
                     ),
+
                   const SizedBox(height: AppSpacing.sectionSpacing),
 
                   // 5. Club Guest Guidelines Micro-Card

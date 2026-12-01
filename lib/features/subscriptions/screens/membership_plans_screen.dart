@@ -11,6 +11,7 @@ import '../models/subscription_model.dart';
 import '../services/membership_controller.dart';
 import '../widgets/membership_plan_card.dart';
 import '../widgets/membership_status_card.dart';
+import '../../profile/widgets/profile_app_bar_action.dart';
 
 /// Membership hub: current membership card + available plans.
 class MembershipPlansScreen extends StatefulWidget {
@@ -64,6 +65,7 @@ class _MembershipPlansScreenState extends State<MembershipPlansScreen> {
                 icon: const Icon(Icons.receipt_long_outlined),
               ),
               const NotificationBellButton(),
+              const ProfileAppBarAction(),
               const SizedBox(width: AppSpacing.spaceXs),
             ],
           ),
