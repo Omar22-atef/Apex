@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/member_model.dart';
-
+import 'dart:typed_data';
 /// Authentication + current member, backed by Supabase.
 class AuthController extends ChangeNotifier {
   AuthController._();
@@ -13,6 +13,12 @@ class AuthController extends ChangeNotifier {
 
   Member? _currentMember;
   bool _isLoading = false;
+  static const String _avatarBucket = 'profile-images';
+  static const int _maxAvatarBytes = 5 * 1024 * 1024; // 5 MB (bucket limit)
+
+  /// Temporary signed URL of the member's photo (the bucket is private).
+  String? _avatarUrl;
+  String? get avatarUrl => _avatarUrl;
 
   Member? get currentMember => _currentMember;
   bool get isLoggedIn => _currentMember != null;
@@ -153,7 +159,104 @@ class AuthController extends ChangeNotifier {
       _setLoading(false);
     }
   }
+  // ---------------------------------------------------------------------------
+  // Profile photo (Supabase Storage: profile-images/{userId}/avatar.ext)
+  // ---------------------------------------------------------------------------
 
+  /// Uploads (or replaces) the member's photo. Returns null on success.
+  Future<String?> uploadProfileImage({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final current = _currentMember;
+    if (current == null) return 'You are not logged in.';
+
+    final ext = fileName.split('.').last.toLowerCase();
+    final contentType = switch (ext) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => null,
+    };
+    if (contentType == null) {
+      return 'Please choose a JPG, PNG or WebP image.';
+    }
+    if (bytes.length > _maxAvatarBytes) {
+      return 'This image is too large. The maximum size is 5 MB.';
+    }
+
+    _setLoading(true);
+    try {
+      // Storage policy: the first folder MUST be the user's id
+      final path = '${current.id}/avatar.${ext == 'jpeg' ? 'jpg' : ext}';
+
+      await _client.storage.from(_avatarBucket).uploadBinary(
+        path,
+        bytes,
+        fileOptions: FileOptions(contentType: contentType, upsert: true),
+      );
+
+      await _client
+          .from('profiles')
+          .update({'image_path': path}).eq('id', current.id);
+
+      // Delete the old file if the extension changed (e.g. .png -> .jpg)
+      final oldPath = current.imagePath;
+      if (oldPath != null && oldPath != path) {
+        try {
+          await _client.storage.from(_avatarBucket).remove([oldPath]);
+        } catch (_) {
+          // Not critical
+        }
+      }
+
+      return await _loadMember();
+    } on StorageException catch (e) {
+      return 'Upload failed: ${e.message}';
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Could not connect. Check your internet and try again.';
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Deletes the member's photo. Returns null on success.
+  Future<String?> removeProfileImage() async {
+    final current = _currentMember;
+    final path = current?.imagePath;
+    if (current == null || path == null) return null;
+
+    _setLoading(true);
+    try {
+      await _client.storage.from(_avatarBucket).remove([path]);
+      await _client
+          .from('profiles')
+          .update({'image_path': null}).eq('id', current.id);
+      return await _loadMember();
+    } on StorageException catch (e) {
+      return 'Could not remove the photo: ${e.message}';
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Could not connect. Check your internet and try again.';
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Private bucket -> a link that works for 1 hour.
+  Future<String?> _createAvatarUrl(String? path) async {
+    if (path == null || path.isEmpty) return null;
+    try {
+      return await _client.storage
+          .from(_avatarBucket)
+          .createSignedUrl(path, 60 * 60);
+    } catch (_) {
+      return null; // fall back to initials
+    }
+  }
   // ---------------------------------------------------------------------------
   // Logout + password reset
   // ---------------------------------------------------------------------------
@@ -163,6 +266,7 @@ class AuthController extends ChangeNotifier {
       await _client.auth.signOut();
     } finally {
       _currentMember = null;
+      _avatarUrl = null;
       notifyListeners();
     }
   }
@@ -253,6 +357,7 @@ class AuthController extends ChangeNotifier {
     }
 
     _currentMember = member;
+    _avatarUrl = await _createAvatarUrl(member.imagePath);
     return null;
   }
 

@@ -36,10 +36,7 @@ class _AuthGateState extends State<AuthGate> {
 
             // TODO (Home step): replace these temporary buttons
             if (member.isAdmin) {
-              return const _TestOverlayButton(
-                isLogout: true,
-                child: AdminDashboardScreen(),
-              );
+              return const AdminDashboardScreen();
             }
             return const _TestOverlayButton(
               isLogout: false,
