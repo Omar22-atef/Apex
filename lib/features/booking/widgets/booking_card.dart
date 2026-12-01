@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_constants.dart';
+import '../../../core/utils/app_formatters.dart';
 import '../models/booking_model.dart';
 
 Color _statusColor(BookingStatus status) {
   switch (status) {
+    case BookingStatus.pending:
+      return AppColors.onSecondaryContainer;
+    case BookingStatus.confirmed:
     case BookingStatus.upcoming:
       return AppColors.secondary;
     case BookingStatus.completed:
@@ -16,11 +21,13 @@ Color _statusColor(BookingStatus status) {
 class BookingCard extends StatelessWidget {
   final Booking booking;
   final VoidCallback? onCancel;
+  final bool isBusy;
 
   const BookingCard({
     super.key,
     required this.booking,
     this.onCancel,
+    this.isBusy = false,
   });
 
   @override
@@ -55,7 +62,7 @@ class BookingCard extends StatelessWidget {
             // Info rows
             _InfoRow(
               icon: Icons.calendar_today_outlined,
-              text: _formatDate(booking.date),
+              text: AppFormatters.date(booking.bookingDate),
             ),
             const SizedBox(height: AppSpacing.spaceXs),
             _InfoRow(
@@ -63,10 +70,13 @@ class BookingCard extends StatelessWidget {
               text: booking.timeSlot,
             ),
             const SizedBox(height: AppSpacing.spaceXs),
-            _InfoRow(icon: Icons.timer_outlined, text: booking.duration),
+            _InfoRow(
+              icon: Icons.timer_outlined,
+              text: booking.duration,
+            ),
             const SizedBox(height: AppSpacing.spaceSm),
 
-            // Footer: ref + price + cancel
+            // Footer: ref + price
             Row(
               children: [
                 Text(
@@ -77,7 +87,7 @@ class BookingCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  '\$${booking.totalPrice.toStringAsFixed(0)}',
+                  AppFormatters.currency(booking.price),
                   style: AppTextStyles.labelLarge.copyWith(
                     color: AppColors.midnightBlack,
                   ),
@@ -85,13 +95,12 @@ class BookingCard extends StatelessWidget {
               ],
             ),
 
-            if (booking.status == BookingStatus.upcoming &&
-                onCancel != null) ...[
+            if (booking.isCancellable && onCancel != null) ...[
               const SizedBox(height: AppSpacing.spaceSm),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: onCancel,
+                  onPressed: isBusy ? null : onCancel,
                   icon: const Icon(Icons.cancel_outlined, size: 18),
                   label: const Text('Cancel Booking'),
                   style: OutlinedButton.styleFrom(
@@ -106,25 +115,6 @@ class BookingCard extends StatelessWidget {
       ),
     );
   }
-
-  String _formatDate(DateTime d) {
-    const months = [
-      '',
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[d.month]} ${d.day}, ${d.year}';
-  }
 }
 
 class _StatusPill extends StatelessWidget {
@@ -138,16 +128,12 @@ class _StatusPill extends StatelessWidget {
       height: AppDimensions.statusPillHeight,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.spaceSm),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: AppRadius.pill,
       ),
       alignment: Alignment.center,
       child: Text(
-        status == BookingStatus.upcoming
-            ? 'Upcoming'
-            : status == BookingStatus.completed
-                ? 'Completed'
-                : 'Cancelled',
+        status.label,
         style: AppTextStyles.labelMedium.copyWith(color: color),
       ),
     );
@@ -165,10 +151,12 @@ class _InfoRow extends StatelessWidget {
       children: [
         Icon(icon, size: 16, color: AppColors.textMuted),
         const SizedBox(width: AppSpacing.spaceSm),
-        Text(
-          text,
-          style: AppTextStyles.bodyMedium.copyWith(
-            color: AppColors.onSurfaceVariant,
+        Expanded(
+          child: Text(
+            text,
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
           ),
         ),
       ],

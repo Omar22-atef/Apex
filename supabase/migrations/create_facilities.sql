@@ -52,3 +52,5 @@ ON public.facilities
 FOR SELECT
 TO authenticated
 USING (is_active = TRUE);
+
+

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_constants.dart';
+import '../../../core/utils/app_formatters.dart';
 import '../models/facility_model.dart';
 
 class FacilityCard extends StatelessWidget {
@@ -24,20 +26,24 @@ class FacilityCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Image placeholder
+            // Facility image from Supabase Storage with graceful fallback
             Container(
-              height: 140,
+              height: 150,
               width: double.infinity,
-              decoration: const BoxDecoration(
-                color: AppColors.surfaceContainerHigh,
-              ),
-              child: Center(
-                child: Icon(
-                  facility.icon,
-                  size: 48,
-                  color: AppColors.onSurfaceVariant,
-                ),
-              ),
+              color: AppColors.surfaceContainerHigh,
+              child: facility.imageUrl != null
+                  ? Image.network(
+                      facility.imageUrl!,
+                      fit: BoxFit.cover,
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return const Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        );
+                      },
+                      errorBuilder: (_, _, _) => const _ImageFallback(),
+                    )
+                  : const _ImageFallback(),
             ),
 
             Padding(
@@ -45,26 +51,25 @@ class FacilityCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Category & availability row
+                  // Operating hours & availability row
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.spaceSm,
-                          vertical: AppSpacing.spaceXs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondaryContainer,
-                          borderRadius: AppRadius.small,
-                        ),
+                      const Icon(
+                        Icons.schedule_outlined,
+                        size: 14,
+                        color: AppColors.textMuted,
+                      ),
+                      const SizedBox(width: AppSpacing.spaceXs),
+                      Expanded(
                         child: Text(
-                          facility.categoryLabel,
+                          facility.operatingHours,
                           style: AppTextStyles.labelMedium.copyWith(
-                            color: AppColors.onSecondaryContainer,
+                            color: AppColors.onSurfaceVariant,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Spacer(),
                       Container(
                         width: AppDimensions.statusDotSize,
                         height: AppDimensions.statusDotSize,
@@ -99,40 +104,35 @@ class FacilityCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
 
-                  const SizedBox(height: AppSpacing.spaceXs),
-
-                  // Description
-                  Text(
-                    facility.description,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textMuted,
+                  if (facility.description != null &&
+                      facility.description!.trim().isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.spaceXs),
+                    Text(
+                      facility.description!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  ],
 
                   const SizedBox(height: AppSpacing.spaceSm),
 
-                  // Price & rating row
+                  // Price & slot duration row
                   Row(
                     children: [
                       Text(
-                        '\$${facility.pricePerHour.toStringAsFixed(0)}/hr',
+                        '${AppFormatters.currency(facility.price)} / slot',
                         style: AppTextStyles.labelLarge.copyWith(
                           color: AppColors.midnightBlack,
                         ),
                       ),
                       const Spacer(),
-                      const Icon(
-                        Icons.star_rounded,
-                        size: 16,
-                        color: AppColors.limeNeon,
-                      ),
-                      const SizedBox(width: 2),
                       Text(
-                        facility.rating.toString(),
+                        facility.slotDurationLabel,
                         style: AppTextStyles.labelMedium.copyWith(
-                          color: AppColors.onSurfaceVariant,
+                          color: AppColors.textMuted,
                         ),
                       ),
                     ],
@@ -142,6 +142,21 @@ class FacilityCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ImageFallback extends StatelessWidget {
+  const _ImageFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Icon(
+        Icons.sports_tennis_outlined,
+        size: 48,
+        color: AppColors.onSurfaceVariant,
       ),
     );
   }

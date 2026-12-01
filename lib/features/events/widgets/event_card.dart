@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_constants.dart';
+import '../../../core/utils/app_formatters.dart';
 import '../models/event_model.dart';
 
 class EventCard extends StatelessWidget {
@@ -24,43 +26,52 @@ class EventCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Cover image placeholder
+            // Cover image from Supabase Storage with graceful fallback
             Container(
               height: 150,
               width: double.infinity,
-              decoration: const BoxDecoration(
-                color: AppColors.surfaceContainerHigh,
-              ),
+              color: AppColors.surfaceContainerHigh,
               child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Center(
-                    child: Icon(
-                      event.icon,
-                      size: 48,
-                      color: AppColors.onSurfaceVariant,
-                    ),
-                  ),
-                  // Category badge
-                  Positioned(
-                    top: AppSpacing.spaceSm,
-                    left: AppSpacing.spaceSm,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.spaceSm,
-                        vertical: AppSpacing.spaceXs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.midnightBlack.withOpacity(0.75),
-                        borderRadius: AppRadius.small,
-                      ),
-                      child: Text(
-                        event.categoryLabel,
-                        style: AppTextStyles.labelMedium.copyWith(
-                          color: AppColors.pureWhite,
+                  if (event.imageUrl != null)
+                    Image.network(
+                      event.imageUrl!,
+                      fit: BoxFit.cover,
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return const Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        );
+                      },
+                      errorBuilder: (_, _, _) => const _EventImageFallback(),
+                    )
+                  else
+                    const _EventImageFallback(),
+
+                  // Registration status badge
+                  if (event.isRegistered)
+                    Positioned(
+                      top: AppSpacing.spaceSm,
+                      left: AppSpacing.spaceSm,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.spaceSm,
+                          vertical: AppSpacing.spaceXs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.limeNeon,
+                          borderRadius: AppRadius.small,
+                        ),
+                        child: Text(
+                          'Registered',
+                          style: AppTextStyles.labelMedium.copyWith(
+                            color: AppColors.midnightBlack,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+
                   // Seats badge
                   Positioned(
                     top: AppSpacing.spaceSm,
@@ -72,8 +83,8 @@ class EventCard extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: event.isFull
-                            ? AppColors.error.withOpacity(0.9)
-                            : AppColors.secondary.withOpacity(0.9),
+                            ? AppColors.error.withValues(alpha: 0.9)
+                            : AppColors.midnightBlack.withValues(alpha: 0.8),
                         borderRadius: AppRadius.small,
                       ),
                       child: Text(
@@ -103,17 +114,19 @@ class EventCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: AppSpacing.spaceXs),
-                  Text(
-                    event.description,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textMuted,
+                  if (event.description != null &&
+                      event.description!.trim().isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.spaceXs),
+                    Text(
+                      event.description!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  ],
                   const SizedBox(height: AppSpacing.spaceSm),
-                  // Date, time, location
                   Row(
                     children: [
                       const Icon(
@@ -124,21 +137,28 @@ class EventCard extends StatelessWidget {
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          _formatDate(event.date),
+                          '${AppFormatters.date(event.eventDate)} • ${event.formattedTime}',
                           style: AppTextStyles.labelMedium.copyWith(
                             color: AppColors.onSurfaceVariant,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.spaceXs),
+                  Row(
+                    children: [
                       const Icon(
                         Icons.location_on_outlined,
                         size: 14,
                         color: AppColors.textMuted,
                       ),
                       const SizedBox(width: 4),
-                      Flexible(
+                      Expanded(
                         child: Text(
-                          event.location,
+                          event.facilityName,
                           style: AppTextStyles.labelMedium.copyWith(
                             color: AppColors.onSurfaceVariant,
                           ),
@@ -156,23 +176,19 @@ class EventCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  String _formatDate(DateTime d) {
-    const months = [
-      '',
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[d.month]} ${d.day}, ${d.year}';
+class _EventImageFallback extends StatelessWidget {
+  const _EventImageFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Icon(
+        Icons.event_outlined,
+        size: 48,
+        color: AppColors.onSurfaceVariant,
+      ),
+    );
   }
 }

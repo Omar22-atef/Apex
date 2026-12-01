@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_constants.dart';
+import '../../../core/utils/app_formatters.dart';
 import '../models/event_registration_model.dart';
 
 Color _regStatusColor(RegistrationStatus status) {
   switch (status) {
-    case RegistrationStatus.upcoming:
+    case RegistrationStatus.registered:
       return AppColors.secondary;
-    case RegistrationStatus.completed:
+    case RegistrationStatus.attended:
       return AppColors.onSurfaceVariant;
     case RegistrationStatus.cancelled:
       return AppColors.error;
@@ -17,12 +19,14 @@ class EventRegistrationCard extends StatelessWidget {
   final EventRegistration registration;
   final VoidCallback? onCancel;
   final VoidCallback? onTap;
+  final bool isBusy;
 
   const EventRegistrationCard({
     super.key,
     required this.registration,
     this.onCancel,
     this.onTap,
+    this.isBusy = false,
   });
 
   @override
@@ -57,17 +61,17 @@ class EventRegistrationCard extends StatelessWidget {
 
               _InfoRow(
                 icon: Icons.calendar_today_outlined,
-                text: _formatDate(registration.eventDate),
+                text: AppFormatters.date(registration.eventDate),
               ),
               const SizedBox(height: AppSpacing.spaceXs),
               _InfoRow(
                 icon: Icons.access_time_outlined,
-                text: registration.eventTime,
+                text: registration.formattedTime,
               ),
               const SizedBox(height: AppSpacing.spaceXs),
               _InfoRow(
                 icon: Icons.location_on_outlined,
-                text: registration.eventLocation,
+                text: registration.facilityName,
               ),
               const SizedBox(height: AppSpacing.spaceSm),
 
@@ -79,16 +83,22 @@ class EventRegistrationCard extends StatelessWidget {
                       color: AppColors.textMuted,
                     ),
                   ),
+                  const Spacer(),
+                  Text(
+                    'Registered ${AppFormatters.date(registration.registrationDate)}',
+                    style: AppTextStyles.labelMedium.copyWith(
+                      color: AppColors.textMuted,
+                    ),
+                  ),
                 ],
               ),
 
-              if (registration.status == RegistrationStatus.upcoming &&
-                  onCancel != null) ...[
+              if (registration.isCancellable && onCancel != null) ...[
                 const SizedBox(height: AppSpacing.spaceSm),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: onCancel,
+                    onPressed: isBusy ? null : onCancel,
                     icon: const Icon(Icons.cancel_outlined, size: 18),
                     label: const Text('Cancel Registration'),
                     style: OutlinedButton.styleFrom(
@@ -104,25 +114,6 @@ class EventRegistrationCard extends StatelessWidget {
       ),
     );
   }
-
-  String _formatDate(DateTime d) {
-    const months = [
-      '',
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[d.month]} ${d.day}, ${d.year}';
-  }
 }
 
 class _RegStatusPill extends StatelessWidget {
@@ -136,16 +127,12 @@ class _RegStatusPill extends StatelessWidget {
       height: AppDimensions.statusPillHeight,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.spaceSm),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: AppRadius.pill,
       ),
       alignment: Alignment.center,
       child: Text(
-        status == RegistrationStatus.upcoming
-            ? 'Upcoming'
-            : status == RegistrationStatus.completed
-                ? 'Completed'
-                : 'Cancelled',
+        status.label,
         style: AppTextStyles.labelMedium.copyWith(color: color),
       ),
     );

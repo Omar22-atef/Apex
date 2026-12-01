@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_constants.dart';
+import '../controllers/events_controller.dart';
 import '../models/event_registration_model.dart';
-import '../services/event_mock_service.dart';
-import '../services/event_mock_data.dart';
 import '../widgets/event_registration_card.dart';
 
 class MyEventsScreen extends StatefulWidget {
@@ -13,8 +13,16 @@ class MyEventsScreen extends StatefulWidget {
 }
 
 class _MyEventsScreenState extends State<MyEventsScreen> {
-  final EventMockService _eventService = EventMockService();
+  final EventsController _controller = EventsController.instance;
   RegistrationStatus? _selectedFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _controller.loadMyRegistrations();
+    });
+  }
 
   Widget _buildFilterChip(String label, RegistrationStatus? status) {
     final isSelected = _selectedFilter == status;
@@ -54,50 +62,53 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
           ),
           children: [
             _buildFilterChip('All', null),
-            _buildFilterChip(
-              'Upcoming',
-              RegistrationStatus.upcoming,
-            ),
-            _buildFilterChip(
-              'Completed',
-              RegistrationStatus.completed,
-            ),
-            _buildFilterChip(
-              'Cancelled',
-              RegistrationStatus.cancelled,
-            ),
+            _buildFilterChip('Registered', RegistrationStatus.registered),
+            _buildFilterChip('Attended', RegistrationStatus.attended),
+            _buildFilterChip('Cancelled', RegistrationStatus.cancelled),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildEmptyState(ThemeData theme) {
+  Widget _buildStateBody({
+    required IconData icon,
+    required String title,
+    required String message,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.gutter * 2),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.event_outlined,
-              size: 64,
-              color: AppColors.textMuted,
-            ),
+            Icon(icon, size: 64, color: AppColors.textMuted),
             const SizedBox(height: AppSpacing.spaceMd),
             Text(
-              'No event registrations',
+              title,
               style: theme.textTheme.titleMedium?.copyWith(
-                color: AppColors.textMuted,
+                color: AppColors.onSurface,
               ),
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.spaceXs),
             Text(
-              'Your event registrations will appear here',
+              message,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: AppColors.textMuted,
               ),
+              textAlign: TextAlign.center,
             ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: AppSpacing.spaceLg),
+              ElevatedButton(
+                onPressed: onAction,
+                child: Text(actionLabel),
+              ),
+            ],
           ],
         ),
       ),
@@ -106,39 +117,78 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final registrations =
-        _eventService.getFilteredRegistrations(_selectedFilter);
-    final totalItems = registrations.isEmpty ? 2 : registrations.length + 1;
-
     return Scaffold(
       appBar: AppBar(title: const Text('My Events')),
-      body: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 100),
-        itemCount: totalItems,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return _buildHeader();
+      body: ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) {
+          final registrations =
+              _controller.getFilteredRegistrations(_selectedFilter);
+          final isLoading = _controller.isLoadingRegistrations;
+          final error = _controller.registrationsError;
+
+          if (isLoading && _controller.myRegistrations.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
           }
 
-          if (registrations.isEmpty) {
-            return _buildEmptyState(theme);
+          if (error != null && _controller.myRegistrations.isEmpty) {
+            return RefreshIndicator(
+              onRefresh: _controller.loadMyRegistrations,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  const SizedBox(height: 64),
+                  _buildStateBody(
+                    icon: Icons.error_outline_rounded,
+                    title: 'Could not load event registrations',
+                    message: error,
+                    actionLabel: 'Retry',
+                    onAction: _controller.loadMyRegistrations,
+                  ),
+                ],
+              ),
+            );
           }
 
-          final reg = registrations[index - 1];
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.gutter,
-              0,
-              AppSpacing.gutter,
-              AppSpacing.itemSpacing,
-            ),
-            child: EventRegistrationCard(
-              registration: reg,
-              onCancel: reg.status == RegistrationStatus.upcoming
-                  ? () => _showCancelDialog(reg)
-                  : null,
+          final totalItems =
+              registrations.isEmpty ? 2 : registrations.length + 1;
+
+          return RefreshIndicator(
+            onRefresh: _controller.loadMyRegistrations,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 100),
+              itemCount: totalItems,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return _buildHeader();
+                }
+
+                if (registrations.isEmpty) {
+                  return _buildStateBody(
+                    icon: Icons.event_outlined,
+                    title: 'No event registrations',
+                    message: 'Your event registrations will appear here.',
+                  );
+                }
+
+                final reg = registrations[index - 1];
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.gutter,
+                    0,
+                    AppSpacing.gutter,
+                    AppSpacing.itemSpacing,
+                  ),
+                  child: EventRegistrationCard(
+                    registration: reg,
+                    isBusy: _controller.isSubmitting,
+                    onCancel: reg.isCancellable
+                        ? () => _showCancelDialog(reg)
+                        : null,
+                  ),
+                );
+              },
             ),
           );
         },
@@ -161,13 +211,18 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
             child: const Text('Keep Registration'),
           ),
           ElevatedButton(
-            onPressed: () {
-              _eventService.cancelRegistration(reg.id, mockEvents);
+            onPressed: () async {
               Navigator.pop(ctx);
-              setState(() {});
+              final error = await _controller.cancelRegistration(
+                reg.id,
+                eventId: reg.eventId,
+              );
+              if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Registration cancelled successfully'),
+                SnackBar(
+                  content: Text(
+                    error ?? 'Registration cancelled successfully.',
+                  ),
                 ),
               );
             },

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/constants/app_constants.dart';
-import '../models/event_model.dart';
-import '../services/event_mock_data.dart';
-import '../widgets/event_card.dart';
 import '../../../core/routes/app_routes.dart';
+import '../controllers/events_controller.dart';
+import '../models/event_model.dart';
+import '../widgets/event_card.dart';
 
 class EventsScreen extends StatefulWidget {
   const EventsScreen({super.key});
@@ -13,21 +14,15 @@ class EventsScreen extends StatefulWidget {
 }
 
 class _EventsScreenState extends State<EventsScreen> {
+  final EventsController _controller = EventsController.instance;
   final TextEditingController _searchController = TextEditingController();
-  EventCategory _selectedCategory = EventCategory.all;
-  String _searchQuery = '';
 
-  List<ClubEvent> get _filteredEvents {
-    return mockEvents.where((e) {
-      final matchesCategory = _selectedCategory == EventCategory.all ||
-          e.category == _selectedCategory;
-      final matchesSearch =
-          e.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              e.description
-                  .toLowerCase()
-                  .contains(_searchQuery.toLowerCase());
-      return matchesCategory && matchesSearch;
-    }).toList();
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _controller.loadPublishedEvents();
+    });
   }
 
   @override
@@ -36,7 +31,8 @@ class _EventsScreenState extends State<EventsScreen> {
     super.dispose();
   }
 
-  Widget _buildHeader(ThemeData theme, int count) {
+  Widget _buildHeader(int count) {
+    final query = _controller.searchQuery;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -47,65 +43,23 @@ class _EventsScreenState extends State<EventsScreen> {
           ),
           child: TextField(
             controller: _searchController,
-            onChanged: (v) => setState(() => _searchQuery = v),
+            onChanged: _controller.setSearchQuery,
             decoration: InputDecoration(
               hintText: 'Search events...',
               prefixIcon: const Icon(
                 Icons.search,
                 color: AppColors.textMuted,
               ),
-              suffixIcon: _searchQuery.isNotEmpty
+              suffixIcon: query.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear, size: 20),
                       onPressed: () {
                         _searchController.clear();
-                        setState(() => _searchQuery = '');
+                        _controller.setSearchQuery('');
                       },
                     )
                   : null,
             ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.spaceMd),
-
-        // Category chips using horizontal ListView.builder
-        SizedBox(
-          height: 40,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.gutter,
-            ),
-            itemCount: EventCategory.values.length,
-            itemBuilder: (context, index) {
-              final cat = EventCategory.values[index];
-              final isSelected = _selectedCategory == cat;
-              return Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.spaceSm),
-                child: FilterChip(
-                  selected: isSelected,
-                  label: Text(cat.label),
-                  labelStyle: AppTextStyles.labelMedium.copyWith(
-                    color: isSelected
-                        ? AppColors.midnightBlack
-                        : AppColors.onSurfaceVariant,
-                  ),
-                  backgroundColor: AppColors.surfaceMuted,
-                  selectedColor: AppColors.limeNeon,
-                  checkmarkColor: AppColors.midnightBlack,
-                  side: BorderSide(
-                    color: isSelected
-                        ? AppColors.limeNeon
-                        : AppColors.borderLight,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppRadius.pill,
-                  ),
-                  onSelected: (_) =>
-                      setState(() => _selectedCategory = cat),
-                ),
-              );
-            },
           ),
         ),
         const SizedBox(height: AppSpacing.spaceMd),
@@ -127,33 +81,44 @@ class _EventsScreenState extends State<EventsScreen> {
     );
   }
 
-  Widget _buildEmptyState(ThemeData theme) {
+  Widget _buildStateBody({
+    required IconData icon,
+    required String title,
+    required String message,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.gutter * 2),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.event_busy_outlined,
-              size: 64,
-              color: AppColors.textMuted,
-            ),
+            Icon(icon, size: 64, color: AppColors.textMuted),
             const SizedBox(height: AppSpacing.spaceMd),
             Text(
-              'No events found',
+              title,
               style: theme.textTheme.titleMedium?.copyWith(
-                color: AppColors.textMuted,
+                color: AppColors.onSurface,
               ),
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.spaceXs),
             Text(
-              'Try adjusting your search or category filters',
+              message,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: AppColors.textMuted,
               ),
               textAlign: TextAlign.center,
             ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: AppSpacing.spaceLg),
+              ElevatedButton(
+                onPressed: onAction,
+                child: Text(actionLabel),
+              ),
+            ],
           ],
         ),
       ),
@@ -162,41 +127,80 @@ class _EventsScreenState extends State<EventsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final filtered = _filteredEvents;
-    final totalItems = filtered.isEmpty ? 2 : filtered.length + 1;
-
     return Scaffold(
       appBar: AppBar(title: const Text('Club Events')),
-      body: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 100),
-        itemCount: totalItems,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return _buildHeader(theme, filtered.length);
+      body: ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) {
+          final List<ClubEvent> filtered = _controller.events;
+          final isLoading = _controller.isLoadingEvents;
+          final error = _controller.eventsError;
+
+          if (isLoading && filtered.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
           }
 
-          if (filtered.isEmpty) {
-            return _buildEmptyState(theme);
+          if (error != null && filtered.isEmpty) {
+            return RefreshIndicator(
+              onRefresh: _controller.loadPublishedEvents,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  const SizedBox(height: 64),
+                  _buildStateBody(
+                    icon: Icons.error_outline_rounded,
+                    title: 'Could not load events',
+                    message: error,
+                    actionLabel: 'Retry',
+                    onAction: _controller.loadPublishedEvents,
+                  ),
+                ],
+              ),
+            );
           }
 
-          final event = filtered[index - 1];
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.gutter,
-              0,
-              AppSpacing.gutter,
-              AppSpacing.itemSpacing,
-            ),
-            child: EventCard(
-              event: event,
-              onTap: () {
-                Navigator.pushNamed(
-                  context,
-                  AppRoutes.eventDetails,
-                  arguments: event,
-                ).then((_) => setState(() {}));
+          final totalItems = filtered.isEmpty ? 2 : filtered.length + 1;
+
+          return RefreshIndicator(
+            onRefresh: _controller.loadPublishedEvents,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 100),
+              itemCount: totalItems,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return _buildHeader(filtered.length);
+                }
+
+                if (filtered.isEmpty) {
+                  return _buildStateBody(
+                    icon: Icons.event_busy_outlined,
+                    title: 'No events found',
+                    message: _controller.searchQuery.isNotEmpty
+                        ? 'Try adjusting your search query.'
+                        : 'No upcoming published events are scheduled right now.',
+                  );
+                }
+
+                final event = filtered[index - 1];
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.gutter,
+                    0,
+                    AppSpacing.gutter,
+                    AppSpacing.itemSpacing,
+                  ),
+                  child: EventCard(
+                    event: event,
+                    onTap: () {
+                      Navigator.pushNamed(
+                        context,
+                        AppRoutes.eventDetails,
+                        arguments: event,
+                      );
+                    },
+                  ),
+                );
               },
             ),
           );
