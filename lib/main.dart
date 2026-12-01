@@ -1,9 +1,10 @@
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/routes/app_routes.dart';
 import 'core/theme/app_theme.dart';
-import 'features/admin/screens/admin_dashboard_screen.dart';
 
 const String supabaseUrl = 'https://coyqimoaxhivnsttgijk.supabase.co';
 const String supabasePublishableKey = 'sb_publishable_N-o_rYzhcO9-2bXHouu4Hg_ZiRBIk4G';
@@ -16,18 +17,35 @@ Future<void> main() async {
     publishableKey: supabasePublishableKey,
   );
 
-  final supabase = Supabase.instance.client;
+  runApp(const MyApp());
+}
 
-  final response = await supabase
-      .from('membership_plans')
-      .select();
+/// Allows mouse drag scrolling on desktop, web, and emulators.
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
 
-  debugPrint('Membership Plans: $response');
-  runApp(
-    MaterialApp(
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.unknown,
+  };
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
+      title: 'Smart Club',
       theme: AppTheme.lightTheme,
-      home: const AdminDashboardScreen(),
-    ),
-  );
+      scrollBehavior: const AppScrollBehavior(),
+      initialRoute: AppRoutes.home, // -> AuthGate
+      onGenerateRoute: AppRoutes.onGenerateRoute,
+    );
+  }
 }
