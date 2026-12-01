@@ -10,6 +10,7 @@ import '../../auth/models/member_model.dart';
 import '../../auth/services/auth_controller.dart';
 import '../models/membership_summary.dart';
 import '../services/profile_service.dart';
+import '../widgets/member_avatar.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -165,21 +166,9 @@ class _ProfileHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.limeNeon,
-              shape: BoxShape.circle,
-              boxShadow: AppEffects.limeActiveGlow,
-            ),
-            child: Text(
-              member.initials,
-              style: AppTextStyles.headlineSmall.copyWith(
-                color: AppColors.midnightBlack,
-              ),
-            ),
+          MemberAvatar(
+            initials: member.initials,
+            imageUrl: AuthController.instance.avatarUrl,
           ),
           const SizedBox(width: AppSpacing.spaceMd),
           Expanded(

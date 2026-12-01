@@ -13,6 +13,7 @@ import 'manage_guests_screen.dart';
 import 'manage_members_screen.dart';
 import 'manage_payments_screen.dart';
 import 'manage_subscriptions_screen.dart';
+import '../../auth/widgets/logout_button.dart';
 
 /// Maps each admin section to its screen.
 Widget _screenFor(AdminSection section) {
@@ -76,6 +77,8 @@ class AdminDashboardScreen extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(width: 8),
+        const LogoutButton(),
       ],
       bottomNavigationBar: AdminNavigation(
         current: AdminSection.dashboard,
