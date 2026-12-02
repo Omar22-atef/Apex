@@ -16,6 +16,9 @@ class SubscriptionDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = MembershipController.instance;
+    if (!controller.hasLoaded && !controller.isLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => controller.load());
+    }
 
     return ListenableBuilder(
       listenable: controller,
@@ -26,7 +29,9 @@ class SubscriptionDetailsScreen extends StatelessWidget {
           appBar: AppBar(title: const Text('My Subscription')),
           body: membership == null
               ? Center(
-                  child: EmptyState(
+                  child: controller.isLoading || !controller.hasLoaded
+                      ? const CircularProgressIndicator()
+                      : EmptyState(
                     icon: Icons.card_membership_outlined,
                     title: 'No active subscription',
                     message: 'Choose a membership plan to get started.',
@@ -37,7 +42,10 @@ class SubscriptionDetailsScreen extends StatelessWidget {
                     ),
                   ),
                 )
-              : _buildDetails(context, membership),
+              : RefreshIndicator(
+                  onRefresh: controller.refresh,
+                  child: _buildDetails(context, membership),
+                ),
           bottomNavigationBar: membership == null
               ? null
               : SafeArea(
@@ -85,6 +93,7 @@ class SubscriptionDetailsScreen extends StatelessWidget {
     final daysLeft = membership.daysRemaining;
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.gutter,
         AppSpacing.spaceSm,
@@ -113,6 +122,7 @@ class SubscriptionDetailsScreen extends StatelessWidget {
             padding: const EdgeInsets.all(AppSpacing.cardPadding),
             child: Column(
               children: [
+                SummaryRow(label: 'Member', value: membership.memberName),
                 SummaryRow(label: 'Member ID', value: membership.memberCardNumber),
                 SummaryRow(label: 'Plan', value: '${plan.name} Membership'),
                 SummaryRow(
@@ -150,9 +160,7 @@ class SubscriptionDetailsScreen extends StatelessWidget {
         const SizedBox(height: AppSpacing.sectionSpacing),
         SectionHeader(
           title: 'Plan Benefits',
-          subtitle: '${plan.guestPassesPerMonth} guest '
-              '${plan.guestPassesPerMonth == 1 ? 'pass' : 'passes'} per month '
-              'included',
+          subtitle: plan.tagline,
         ),
         const SizedBox(height: AppSpacing.itemSpacing),
         Card(

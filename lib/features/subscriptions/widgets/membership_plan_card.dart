@@ -135,7 +135,7 @@ class MembershipPlanCard extends StatelessWidget {
                   ),
               ],
             ),
-            if (plan.durationMonths > 1) ...[
+            if (plan.durationDays > 31) ...[
               const SizedBox(height: 2),
               Text(
                 '≈ ${AppFormatters.currency(plan.monthlyPrice.roundToDouble())} / month',

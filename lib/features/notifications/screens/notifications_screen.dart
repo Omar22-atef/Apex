@@ -6,8 +6,26 @@ import '../models/notification_model.dart';
 import '../services/notification_controller.dart';
 import '../widgets/notification_tile.dart';
 
-class NotificationsScreen extends StatelessWidget {
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    NotificationController.instance.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => const _NotificationsView();
+}
+
+class _NotificationsView extends StatelessWidget {
+  const _NotificationsView();
 
   void _open(BuildContext context, AppNotification notification) {
     NotificationController.instance.markAsRead(notification.id);
@@ -69,7 +87,9 @@ class NotificationsScreen extends StatelessWidget {
               const SizedBox(width: AppSpacing.spaceXs),
             ],
           ),
-          body: items.isEmpty
+          body: items.isEmpty && controller.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : items.isEmpty
               ? const Center(
                   child: EmptyState(
                     icon: Icons.notifications_none_rounded,
@@ -78,7 +98,10 @@ class NotificationsScreen extends StatelessWidget {
                         'will show up here.',
                   ),
                 )
-              : ListView.separated(
+              : RefreshIndicator(
+                  onRefresh: controller.load,
+                  child: ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.gutter,
                     AppSpacing.spaceSm,
@@ -114,6 +137,7 @@ class NotificationsScreen extends StatelessWidget {
                       ),
                     );
                   },
+                ),
                 ),
         );
       },
