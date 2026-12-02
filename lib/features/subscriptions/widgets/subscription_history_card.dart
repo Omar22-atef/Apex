@@ -132,7 +132,9 @@ class SubscriptionHistoryCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   Text(
-                    AppFormatters.currency(record.amount),
+                    record.amount == null
+                        ? '-'
+                        : AppFormatters.currency(record.amount!),
                     style: AppTextStyles.labelLarge.copyWith(
                       color: AppColors.midnightBlack,
                     ),

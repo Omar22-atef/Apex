@@ -21,20 +21,20 @@ class RenewalScreen extends StatefulWidget {
 
 class _RenewalScreenState extends State<RenewalScreen> {
   final MembershipController _controller = MembershipController.instance;
-  late String _selectedPlanId;
+  int? _selectedPlanId;
 
   @override
   void initState() {
     super.initState();
-    // Default to renewing the current plan.
-    _selectedPlanId =
-        _controller.membership?.plan.id ?? _controller.plans.first.id;
+    _controller.load();
   }
 
-  MembershipPlan get _selectedPlan => _controller.plans.firstWhere(
-        (p) => p.id == _selectedPlanId,
-        orElse: () => _controller.plans.first,
-      );
+  /// Defaults to renewing the current plan.
+  MembershipPlan get _selectedPlan {
+    final plans = _controller.plans;
+    final id = _selectedPlanId ?? _controller.membership?.plan.id;
+    return plans.firstWhere((p) => p.id == id, orElse: () => plans.first);
+  }
 
   void _proceedToPayment() {
     final plan = _selectedPlan;
@@ -53,6 +53,24 @@ class _RenewalScreenState extends State<RenewalScreen> {
       listenable: _controller,
       builder: (context, _) {
         final membership = _controller.membership;
+
+        if (!_controller.hasLoaded || _controller.plans.isEmpty) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Renew Membership')),
+            body: Center(
+              child: _controller.isLoading || !_controller.hasLoaded
+                  ? const CircularProgressIndicator()
+                  : EmptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'Plans unavailable',
+                      message: _controller.error ??
+                          'No membership plans are available right now.',
+                      actionLabel: 'Try Again',
+                      onAction: _controller.refresh,
+                    ),
+            ),
+          );
+        }
 
         if (membership == null) {
           return Scaffold(
@@ -100,7 +118,7 @@ class _RenewalScreenState extends State<RenewalScreen> {
                   padding: const EdgeInsets.only(bottom: AppSpacing.itemSpacing),
                   child: MembershipPlanCard(
                     plan: p,
-                    isSelected: p.id == _selectedPlanId,
+                    isSelected: p.id == plan.id,
                     isCurrent: p.id == membership.plan.id,
                     savings: p.savingsComparedTo(_controller.plans.first),
                     showFeatures: false,

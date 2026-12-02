@@ -7,9 +7,12 @@ import '../models/payment_model.dart';
 
 Color paymentStatusColor(PaymentStatus status) {
   switch (status) {
-    case PaymentStatus.successful:
+    case PaymentStatus.paid:
       return AppColors.secondary;
+    case PaymentStatus.pending:
+      return AppColors.warning;
     case PaymentStatus.failed:
+    case PaymentStatus.cancelled:
       return AppColors.error;
     case PaymentStatus.refunded:
       return AppColors.warning;
@@ -39,7 +42,8 @@ class PaymentHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isFailed = payment.status == PaymentStatus.failed;
+    final isFailed = payment.status == PaymentStatus.failed ||
+        payment.status == PaymentStatus.cancelled;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -77,7 +81,8 @@ class PaymentHistoryCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       '${payment.purpose.label} • '
-                      '${AppFormatters.date(payment.createdAt)}',
+                      '${AppFormatters.date(payment.createdAt)} • '
+                      '${payment.receiptNumber}',
                       style: AppTextStyles.labelMedium.copyWith(
                         color: AppColors.textMuted,
                         fontWeight: FontWeight.w400,

@@ -32,28 +32,154 @@ enum SubscriptionPeriodStatus {
   final String label;
 }
 
-/// The member's current membership.
+/// One row of `public.subscriptions` (joined with its plan and payment).
+class SubscriptionRecord {
+  const SubscriptionRecord({
+    required this.id,
+    required this.plan,
+    required this.periodStart,
+    required this.periodEnd,
+    required this.createdAt,
+    this.previousSubscriptionId,
+    this.action = SubscriptionAction.newSubscription,
+    this.paymentId,
+    this.receiptNumber,
+    this.amount,
+  });
+
+  final String id;
+  final MembershipPlan plan;
+  final DateTime periodStart;
+
+  /// Inclusive: the membership is valid until the end of this day.
+  final DateTime periodEnd;
+  final DateTime createdAt;
+  final String? previousSubscriptionId;
+  final SubscriptionAction action;
+  final String? paymentId;
+  final String? receiptNumber;
+  final double? amount;
+
+  String get planId => '${plan.id}';
+  String get planName => plan.name;
+
+  String get referenceId =>
+      'SUB-${(id.length >= 8 ? id.substring(0, 8) : id).toUpperCase()}';
+
+  SubscriptionPeriodStatus get periodStatus {
+    final today = AppDateUtils.today();
+    if (today.isBefore(periodStart)) return SubscriptionPeriodStatus.scheduled;
+    if (today.isAfter(periodEnd)) return SubscriptionPeriodStatus.completed;
+    return SubscriptionPeriodStatus.active;
+  }
+
+  bool covers(DateTime day) =>
+      !day.isBefore(periodStart) && !day.isAfter(periodEnd);
+
+  SubscriptionRecord copyWith({SubscriptionAction? action}) {
+    return SubscriptionRecord(
+      id: id,
+      plan: plan,
+      periodStart: periodStart,
+      periodEnd: periodEnd,
+      createdAt: createdAt,
+      previousSubscriptionId: previousSubscriptionId,
+      action: action ?? this.action,
+      paymentId: paymentId,
+      receiptNumber: receiptNumber,
+      amount: amount,
+    );
+  }
+
+  /// Expects: `*, membership_plans(*), payments(id, amount, receipt_number, status)`
+  factory SubscriptionRecord.fromJson(Map<String, dynamic> json) {
+    final planJson = json['membership_plans'] as Map<String, dynamic>?;
+    final payments = (json['payments'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final payment = payments.isEmpty ? null : payments.first;
+
+    return SubscriptionRecord(
+      id: json['id'].toString(),
+      plan: planJson != null
+          ? MembershipPlan.fromJson(planJson)
+          : MembershipPlan(
+              id: (json['plan_id'] as num).toInt(),
+              name: 'Membership',
+              price: 0,
+              durationDays: 30,
+              guestPassesPerMonth: 0,
+            ),
+      periodStart: DateTime.parse(json['start_date'] as String),
+      periodEnd: DateTime.parse(json['end_date'] as String),
+      createdAt: DateTime.tryParse((json['created_at'] as String?) ?? '')
+              ?.toLocal() ??
+          DateTime.now(),
+      previousSubscriptionId: json['previous_subscription_id'] as String?,
+      paymentId: payment?['id']?.toString(),
+      receiptNumber: payment?['receipt_number'] as String?,
+      amount: payment == null
+          ? null
+          : (payment['amount'] is num
+              ? (payment['amount'] as num).toDouble()
+              : double.tryParse('${payment['amount']}')),
+    );
+  }
+}
+
+/// The member's membership, built from their subscription history.
 class Membership {
   const Membership({
-    required this.memberId,
     required this.memberName,
     required this.plan,
     required this.memberSince,
     required this.currentPeriodStart,
     required this.expiryDate,
+    this.membershipNumber,
   });
 
   /// A membership is "expiring soon" when this many days or fewer remain.
   static const int expiringSoonThresholdDays = 7;
 
-  final String memberId;
   final String memberName;
+  final String? membershipNumber;
   final MembershipPlan plan;
   final DateTime memberSince;
   final DateTime currentPeriodStart;
 
-  /// Last day the membership is valid (inclusive).
+  /// Last day the membership is valid (inclusive), including renewals
+  /// that were already paid for.
   final DateTime expiryDate;
+
+  /// [history] must be sorted newest first.
+  static Membership? fromHistory(
+    List<SubscriptionRecord> history, {
+    required String memberName,
+    String? membershipNumber,
+  }) {
+    if (history.isEmpty) return null;
+    final today = AppDateUtils.today();
+
+    // Latest end date = real expiry (a paid renewal may start later).
+    final latest = history.reduce(
+      (a, b) => a.periodEnd.isAfter(b.periodEnd) ? a : b,
+    );
+    final current = history.firstWhere(
+      (r) => r.covers(today),
+      orElse: () => latest,
+    );
+    final earliest = history.reduce(
+      (a, b) => a.periodStart.isBefore(b.periodStart) ? a : b,
+    );
+
+    return Membership(
+      memberName: memberName,
+      membershipNumber: membershipNumber,
+      plan: current.plan,
+      memberSince: earliest.periodStart,
+      currentPeriodStart: current.periodStart,
+      expiryDate: latest.periodEnd,
+    );
+  }
 
   int get daysRemaining =>
       AppDateUtils.daysBetween(AppDateUtils.today(), expiryDate);
@@ -68,7 +194,7 @@ class Membership {
 
   bool get isActive => status != MembershipStatus.expired;
 
-  /// 0.0 at the start of the period, 1.0 at expiry.
+  /// 0.0 at the start of the current period, 1.0 at expiry.
   double get periodProgress {
     final total = AppDateUtils.daysBetween(currentPeriodStart, expiryDate);
     if (total <= 0) return 1;
@@ -77,93 +203,8 @@ class Membership {
     return (elapsed / total).clamp(0.0, 1.0).toDouble();
   }
 
-  String get memberCardNumber => 'SC-$memberId';
-
-  Membership copyWith({
-    MembershipPlan? plan,
-    DateTime? currentPeriodStart,
-    DateTime? expiryDate,
-  }) {
-    return Membership(
-      memberId: memberId,
-      memberName: memberName,
-      plan: plan ?? this.plan,
-      memberSince: memberSince,
-      currentPeriodStart: currentPeriodStart ?? this.currentPeriodStart,
-      expiryDate: expiryDate ?? this.expiryDate,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'member_id': memberId,
-        'member_name': memberName,
-        'plan_id': plan.id,
-        'member_since': memberSince.toIso8601String(),
-        'current_period_start': currentPeriodStart.toIso8601String(),
-        'expiry_date': expiryDate.toIso8601String(),
-      };
-}
-
-/// One paid subscription period (used for the membership history).
-class SubscriptionRecord {
-  const SubscriptionRecord({
-    required this.id,
-    required this.planId,
-    required this.planName,
-    required this.action,
-    required this.periodStart,
-    required this.periodEnd,
-    required this.amount,
-    required this.paymentId,
-    required this.createdAt,
-  });
-
-  final String id;
-  final String planId;
-  final String planName;
-  final SubscriptionAction action;
-  final DateTime periodStart;
-  final DateTime periodEnd;
-  final double amount;
-  final String paymentId;
-  final DateTime createdAt;
-
-  String get referenceId => 'SUB-${id.padLeft(5, '0')}';
-
-  SubscriptionPeriodStatus get periodStatus {
-    final today = AppDateUtils.today();
-    if (today.isBefore(AppDateUtils.dateOnly(periodStart))) {
-      return SubscriptionPeriodStatus.scheduled;
-    }
-    if (today.isAfter(AppDateUtils.dateOnly(periodEnd))) {
-      return SubscriptionPeriodStatus.completed;
-    }
-    return SubscriptionPeriodStatus.active;
-  }
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'plan_id': planId,
-        'plan_name': planName,
-        'action': action.name,
-        'period_start': periodStart.toIso8601String(),
-        'period_end': periodEnd.toIso8601String(),
-        'amount': amount,
-        'payment_id': paymentId,
-        'created_at': createdAt.toIso8601String(),
-      };
-
-  factory SubscriptionRecord.fromJson(Map<String, dynamic> json) {
-    return SubscriptionRecord(
-      id: json['id'].toString(),
-      planId: json['plan_id'].toString(),
-      planName: json['plan_name'] as String,
-      action: SubscriptionAction.values.byName(json['action'] as String),
-      periodStart: DateTime.parse(json['period_start'] as String),
-      periodEnd: DateTime.parse(json['period_end'] as String),
-      amount: (json['amount'] as num).toDouble(),
-      paymentId: json['payment_id'].toString(),
-      createdAt: DateTime.parse(json['created_at'] as String),
-    );
-  }
+  String get memberCardNumber =>
+      (membershipNumber == null || membershipNumber!.isEmpty)
+          ? 'SC-MEMBER'
+          : membershipNumber!;
 }

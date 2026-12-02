@@ -1,64 +1,138 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/app_date_utils.dart';
+import '../../notifications/services/notification_controller.dart';
 import '../models/membership_plan_model.dart';
 import '../models/subscription_model.dart';
-import 'membership_plans_data.dart';
+import 'membership_service.dart';
 
-/// Holds the member's membership + subscription history.
-///
-/// Screens listen to it (ListenableBuilder) so the membership status updates
-/// everywhere right after a successful payment.
+/// Membership state for all membership screens (plans, details, renewal,
+/// history). Screens listen to it with `ListenableBuilder`.
 class MembershipController extends ChangeNotifier {
   MembershipController._() {
-    _seedMockData();
+    _authSubscription =
+        Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.signedOut) clear();
+    });
   }
 
   static final MembershipController instance = MembershipController._();
 
+  final MembershipService _service = MembershipService.instance;
+  // ignore: unused_field
+  late final StreamSubscription<AuthState> _authSubscription;
+
+  List<MembershipPlan> _plans = [];
+  List<SubscriptionRecord> _history = [];
   Membership? _membership;
-  final List<SubscriptionRecord> _history = [];
-  int _nextRecordId = 1004;
+  bool _isLoading = false;
+  bool _hasLoaded = false;
+  String? _error;
 
-  Membership? get membership => _membership;
-
-  MembershipStatus get status => _membership?.status ?? MembershipStatus.none;
-
-  List<MembershipPlan> get plans => mockMembershipPlans;
+  List<MembershipPlan> get plans => List.unmodifiable(_plans);
 
   /// Newest first.
   List<SubscriptionRecord> get history => List.unmodifiable(_history);
+  Membership? get membership => _membership;
+  MembershipStatus get status => _membership?.status ?? MembershipStatus.none;
+  bool get isLoading => _isLoading;
+  bool get hasLoaded => _hasLoaded;
+  String? get error => _error;
+
+  /// Loads plans + subscriptions + member info.
+  /// Without [force], it only loads the first time.
+  Future<void> load({bool force = false}) async {
+    if (_isLoading) return;
+    if (_hasLoaded && !force) return;
+
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      final results = await Future.wait([
+        _service.fetchPlans(),
+        _service.fetchMySubscriptions(),
+        _service.fetchMemberInfo(),
+      ]);
+      _plans = results[0] as List<MembershipPlan>;
+      _history = _withActions(results[1] as List<SubscriptionRecord>);
+      final info = results[2] as ({String fullName, String? membershipNumber});
+      _membership = Membership.fromHistory(
+        _history,
+        memberName: info.fullName,
+        membershipNumber: info.membershipNumber,
+      );
+      _hasLoaded = true;
+
+      if (_membership?.status == MembershipStatus.expiringSoon) {
+        final created = await _service.requestExpiryReminder();
+        if (created) unawaited(NotificationController.instance.load());
+      }
+    } on MembershipServiceException catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'Unable to load your membership. Please try again.';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refresh() => load(force: true);
+
+  void clear() {
+    _plans = [];
+    _history = [];
+    _membership = null;
+    _hasLoaded = false;
+    _error = null;
+    notifyListeners();
+  }
+
+  MembershipPlan? planById(int id) {
+    for (final plan in _plans) {
+      if (plan.id == id) return plan;
+    }
+    return null;
+  }
+
+  SubscriptionRecord? recordForPayment(String paymentId) {
+    for (final record in _history) {
+      if (record.paymentId == paymentId) return record;
+    }
+    return null;
+  }
 
   // ---------------------------------------------------------------------------
-  // Expiry calculation
+  // Expiry calculation (same rules as finalize_stripe_payment in SQL)
   // ---------------------------------------------------------------------------
 
   /// When a newly paid period would start:
-  /// - still active  -> continues from the current expiry date (no lost days)
-  /// - expired / none -> starts today
+  /// - still active   -> the day after the current expiry (no lost days)
+  /// - expired / none -> today
   DateTime get nextPeriodStart {
     final today = AppDateUtils.today();
     final current = _membership;
     if (current != null && !current.expiryDate.isBefore(today)) {
-      return AppDateUtils.dateOnly(current.expiryDate);
+      final e = current.expiryDate;
+      return DateTime(e.year, e.month, e.day + 1);
     }
     return today;
   }
 
-  /// The expiry date the member would get after paying for [plan].
+  /// The expiry date (inclusive) the member would get after paying for [plan].
   DateTime calculateNewExpiry(MembershipPlan plan) {
-    return AppDateUtils.addMonths(nextPeriodStart, plan.durationMonths);
+    final s = nextPeriodStart;
+    // DateTime(y, m, d + n) is DST-safe (adding a Duration is not).
+    return DateTime(s.year, s.month, s.day + plan.durationDays - 1);
   }
 
-  /// Extra days [plan] would add on top of the current expiry.
-  int daysAddedBy(MembershipPlan plan) {
-    final currentExpiry = _membership?.expiryDate;
-    final from = currentExpiry != null &&
-            !currentExpiry.isBefore(AppDateUtils.today())
-        ? currentExpiry
-        : AppDateUtils.today();
-    return AppDateUtils.daysBetween(from, calculateNewExpiry(plan));
-  }
+  /// Extra days of access [plan] adds.
+  int daysAddedBy(MembershipPlan plan) => plan.durationDays;
 
   SubscriptionAction actionFor(MembershipPlan plan) {
     final current = _membership;
@@ -67,113 +141,19 @@ class MembershipController extends ChangeNotifier {
     return SubscriptionAction.planChange;
   }
 
-  // ---------------------------------------------------------------------------
-  // Called by PaymentController after a successful payment
-  // ---------------------------------------------------------------------------
-
-  SubscriptionRecord activate({
-    required MembershipPlan plan,
-    required String paymentId,
-  }) {
-    final start = nextPeriodStart;
-    final end = AppDateUtils.addMonths(start, plan.durationMonths);
-    final action = actionFor(plan);
-
-    final record = SubscriptionRecord(
-      id: '${_nextRecordId++}',
-      planId: plan.id,
-      planName: plan.name,
-      action: action,
-      periodStart: start,
-      periodEnd: end,
-      amount: plan.price,
-      paymentId: paymentId,
-      createdAt: DateTime.now(),
-    );
-    _history.insert(0, record);
-
-    final current = _membership;
-    if (current == null || current.status == MembershipStatus.expired) {
-      _membership = Membership(
-        memberId: current?.memberId ?? '20481',
-        memberName: current?.memberName ?? 'Club Member',
-        plan: plan,
-        memberSince: current?.memberSince ?? AppDateUtils.today(),
-        currentPeriodStart: start,
-        expiryDate: end,
-      );
-    } else {
-      // Still active: keep the current period start, push the expiry forward.
-      _membership = current.copyWith(plan: plan, expiryDate: end);
-    }
-
-    notifyListeners();
-    return record;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Mock data
-  // ---------------------------------------------------------------------------
-
-  void _seedMockData() {
-    final today = AppDateUtils.today();
-    final monthly = planById('monthly');
-    final quarterly = planById('quarterly');
-
-    // Current Quarterly period expires in 6 days -> "Expiring Soon",
-    // so the renewal flow can be demoed right away.
-    final currentEnd = today.add(const Duration(days: 6));
-    final currentStart = AppDateUtils.addMonths(currentEnd, -3);
-    final secondStart = AppDateUtils.addMonths(currentStart, -1);
-    final firstStart = AppDateUtils.addMonths(secondStart, -1);
-
-    _history.addAll([
-      SubscriptionRecord(
-        id: '1003',
-        planId: quarterly.id,
-        planName: quarterly.name,
-        action: SubscriptionAction.planChange,
-        periodStart: currentStart,
-        periodEnd: currentEnd,
-        amount: quarterly.price,
-        paymentId: 'PAY-1003',
-        createdAt: currentStart
-            .subtract(const Duration(days: 1))
-            .add(const Duration(hours: 18, minutes: 20)),
-      ),
-      SubscriptionRecord(
-        id: '1002',
-        planId: monthly.id,
-        planName: monthly.name,
-        action: SubscriptionAction.renewal,
-        periodStart: secondStart,
-        periodEnd: currentStart,
-        amount: monthly.price,
-        paymentId: 'PAY-1002',
-        createdAt: secondStart
-            .subtract(const Duration(days: 2))
-            .add(const Duration(hours: 11, minutes: 5)),
-      ),
-      SubscriptionRecord(
-        id: '1001',
-        planId: monthly.id,
-        planName: monthly.name,
-        action: SubscriptionAction.newSubscription,
-        periodStart: firstStart,
-        periodEnd: secondStart,
-        amount: monthly.price,
-        paymentId: 'PAY-1001',
-        createdAt: firstStart.add(const Duration(hours: 9, minutes: 40)),
-      ),
-    ]);
-
-    _membership = Membership(
-      memberId: '20481',
-      memberName: 'Club Member',
-      plan: quarterly,
-      memberSince: firstStart,
-      currentPeriodStart: currentStart,
-      expiryDate: currentEnd,
-    );
+  /// Fills [SubscriptionRecord.action] from the previous_subscription_id chain.
+  List<SubscriptionRecord> _withActions(List<SubscriptionRecord> records) {
+    final byId = {for (final r in records) r.id: r};
+    return records.map((r) {
+      final previous = r.previousSubscriptionId == null
+          ? null
+          : byId[r.previousSubscriptionId];
+      final action = r.previousSubscriptionId == null
+          ? SubscriptionAction.newSubscription
+          : (previous == null || previous.plan.id == r.plan.id)
+              ? SubscriptionAction.renewal
+              : SubscriptionAction.planChange;
+      return r.copyWith(action: action);
+    }).toList();
   }
 }

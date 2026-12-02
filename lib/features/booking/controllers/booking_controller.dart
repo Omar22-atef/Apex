@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/booking_model.dart';
 import '../models/facility_model.dart';
 import '../services/booking_service.dart';
+import '../../payments/services/payment_controller.dart';
 
 class BookingController extends ChangeNotifier {
   BookingController._();
@@ -197,6 +200,9 @@ class BookingController extends ChangeNotifier {
 
     try {
       await _service.cancelBooking(booking.id);
+      // Payments module: return the money in Stripe if this booking was paid
+      // (the database already marks the payment as refunded).
+      unawaited(PaymentController.instance.refundBookingIfPaid(booking.id));
       await loadMyBookings();
 
       // Refresh occupied slots if the user currently has the same facility/date open.

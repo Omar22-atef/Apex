@@ -46,6 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       return;
     }
+    Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.main, (route) => false);
 
 
   }

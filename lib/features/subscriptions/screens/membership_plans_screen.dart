@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/utils/app_formatters.dart';
+import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../notifications/widgets/notification_bell_button.dart';
 import '../../payments/models/payment_request_model.dart';
@@ -23,7 +24,13 @@ class MembershipPlansScreen extends StatefulWidget {
 
 class _MembershipPlansScreenState extends State<MembershipPlansScreen> {
   final MembershipController _controller = MembershipController.instance;
-  String? _selectedPlanId;
+  int? _selectedPlanId;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.load(force: true);
+  }
 
   MembershipPlan? get _selectedPlan {
     for (final plan in _controller.plans) {
@@ -51,8 +58,34 @@ class _MembershipPlansScreenState extends State<MembershipPlansScreen> {
       builder: (context, _) {
         final membership = _controller.membership;
         final plans = _controller.plans;
-        final basePlan = plans.first;
         final selected = _selectedPlan;
+
+        if (plans.isEmpty) {
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('Membership'),
+              actions: const [
+                NotificationBellButton(),
+                ProfileAppBarAction(),
+                SizedBox(width: AppSpacing.spaceXs),
+              ],
+            ),
+            body: Center(
+              child: _controller.isLoading
+                  ? const CircularProgressIndicator()
+                  : EmptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'Plans unavailable',
+                      message: _controller.error ??
+                          'No membership plans are available right now.',
+                      actionLabel: 'Try Again',
+                      onAction: _controller.refresh,
+                    ),
+            ),
+          );
+        }
+
+        final basePlan = plans.first;
 
         return Scaffold(
           appBar: AppBar(
@@ -69,7 +102,10 @@ class _MembershipPlansScreenState extends State<MembershipPlansScreen> {
               const SizedBox(width: AppSpacing.spaceXs),
             ],
           ),
-          body: ListView(
+          body: RefreshIndicator(
+            onRefresh: _controller.refresh,
+            child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.gutter,
               AppSpacing.spaceSm,
@@ -138,6 +174,7 @@ class _MembershipPlansScreenState extends State<MembershipPlansScreen> {
                 ),
               ),
             ],
+          ),
           ),
           bottomNavigationBar: selected == null
               ? null

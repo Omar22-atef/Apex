@@ -1,26 +1,30 @@
 import '../../../core/utils/app_formatters.dart';
+import '../../booking/models/booking_model.dart';
 import '../../booking/models/facility_model.dart';
 import '../../subscriptions/models/membership_plan_model.dart';
 import '../../subscriptions/models/subscription_model.dart';
 import 'payment_model.dart';
 
-/// A booking the user picked but has not paid for yet.
-/// The real [Booking] is only created after a successful payment.
+/// A facility slot the member picked but has not paid for yet.
+/// The booking row is created (as `pending`) only when they press "Pay".
 class BookingDraft {
   const BookingDraft({
     required this.facility,
     required this.date,
-    required this.timeSlot,
+    required this.slot,
   });
 
   final Facility facility;
   final DateTime date;
-  final String timeSlot;
+  final FacilityTimeSlot slot;
 
-  double get price => facility.pricePerHour;
+  String get timeSlot => slot.label;
+
+  /// One slot = facility.price (the database calculates the same).
+  double get price => facility.price;
 }
 
-/// Everything the Payment screen needs to charge the user.
+/// Everything the Payment screen needs to charge the member.
 /// Passed as the route argument of [AppRoutes.payment].
 class PaymentRequest {
   const PaymentRequest._({
@@ -52,7 +56,7 @@ class PaymentRequest {
         'Duration': plan.durationLabel,
         'Type': action.label,
         'Starts': AppFormatters.date(startDate),
-        'New Expiry': AppFormatters.date(newExpiry),
+        'Valid until': AppFormatters.date(newExpiry),
       },
     );
   }
@@ -68,7 +72,7 @@ class PaymentRequest {
         'Facility': draft.facility.name,
         'Date': AppFormatters.date(draft.date),
         'Time': draft.timeSlot,
-        'Duration': '1 hour',
+        'Duration': '${draft.facility.slotDurationMinutes} min',
       },
     );
   }
@@ -83,36 +87,6 @@ class PaymentRequest {
 
   final MembershipPlan? plan;
   final BookingDraft? booking;
-}
 
-/// Card data typed by the user. Only lives in memory during checkout.
-class PaymentCardDetails {
-  const PaymentCardDetails({
-    required this.holderName,
-    required this.number,
-    required this.expiry,
-    required this.cvv,
-  });
-
-  final String holderName;
-  final String number;
-  final String expiry;
-  final String cvv;
-
-  String get digits => number.replaceAll(RegExp(r'\D'), '');
-
-  String get last4 =>
-      digits.length >= 4 ? digits.substring(digits.length - 4) : digits;
-
-  String get brand {
-    if (digits.startsWith('4')) return 'Visa';
-    if (RegExp(r'^5[1-5]').hasMatch(digits) ||
-        RegExp(r'^2[2-7]').hasMatch(digits)) {
-      return 'Mastercard';
-    }
-    if (digits.startsWith('507803') || digits.startsWith('507808')) {
-      return 'Meeza';
-    }
-    return 'Card';
-  }
+  bool get isBooking => booking != null;
 }

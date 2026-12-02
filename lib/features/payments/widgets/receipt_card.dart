@@ -68,11 +68,12 @@ class ReceiptCard extends StatelessWidget {
                 const _DashedDivider(),
                 const SizedBox(height: AppSpacing.spaceSm),
                 SummaryRow(label: 'Paid for', value: payment.itemName),
-                SummaryRow(label: 'Type', value: payment.description),
+                SummaryRow(label: 'Details', value: payment.description),
                 if (payment.referenceId != null)
                   SummaryRow(label: 'Reference', value: payment.referenceId!),
                 SummaryRow(label: 'Method', value: payment.methodLabel),
-                SummaryRow(label: 'Payer', value: payment.payerName),
+                if (payment.payerName != null)
+                  SummaryRow(label: 'Payer', value: payment.payerName!),
                 SummaryRow(
                   label: 'Status',
                   value: payment.status.label,

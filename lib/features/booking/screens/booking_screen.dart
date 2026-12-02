@@ -52,9 +52,9 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  /// Preserves the existing Payment handoff without modifying Payment files.
-  /// `BookingController.createBooking` is implemented and ready for the
-  /// Payment module's future Supabase integration contract.
+  /// Opens the Payment screen. The booking itself is created (as `pending`)
+  /// by PaymentController when the member presses "Pay", and confirmed by
+  /// the database after Stripe accepts the payment.
   void _proceedToPayment() {
     final slot = _selectedSlot;
     if (slot == null || !slot.isAvailable) return;
@@ -63,7 +63,7 @@ class _BookingScreenState extends State<BookingScreen> {
       BookingDraft(
         facility: widget.facility,
         date: _selectedDate,
-        timeSlot: slot.label,
+        slot: slot,
       ),
     );
 

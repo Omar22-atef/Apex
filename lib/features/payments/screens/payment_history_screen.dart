@@ -12,7 +12,7 @@ enum _HistoryFilter {
   all('All'),
   membership('Membership'),
   bookings('Bookings'),
-  failed('Failed');
+  refunded('Refunded');
 
   const _HistoryFilter(this.label);
   final String label;
@@ -25,8 +25,8 @@ enum _HistoryFilter {
         return p.purpose.isMembership;
       case _HistoryFilter.bookings:
         return p.purpose == PaymentPurpose.booking;
-      case _HistoryFilter.failed:
-        return p.status == PaymentStatus.failed;
+      case _HistoryFilter.refunded:
+        return p.status == PaymentStatus.refunded;
     }
   }
 }
@@ -42,11 +42,17 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   final PaymentController _controller = PaymentController.instance;
   _HistoryFilter _filter = _HistoryFilter.all;
 
+  @override
+  void initState() {
+    super.initState();
+    _controller.load();
+  }
+
   void _open(Payment payment) {
     if (!payment.hasReceipt) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(payment.failureReason ?? 'This payment failed.'),
+          content: Text('This payment is ${payment.status.label.toLowerCase()}.'),
         ),
       );
       return;
@@ -66,11 +72,14 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
         final all = _controller.payments;
         final filtered = all.where(_filter.matches).toList();
         final successfulCount =
-            all.where((p) => p.status == PaymentStatus.successful).length;
+            all.where((p) => p.status == PaymentStatus.paid).length;
 
         return Scaffold(
           appBar: AppBar(title: const Text('Payment History')),
-          body: ListView(
+          body: RefreshIndicator(
+            onRefresh: _controller.load,
+            child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
               0,
               AppSpacing.spaceSm,
@@ -101,11 +110,19 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.spaceSm),
-              if (filtered.isEmpty)
-                const EmptyState(
+              if (filtered.isEmpty && _controller.isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(AppSpacing.space2xl),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (filtered.isEmpty)
+                EmptyState(
                   icon: Icons.receipt_long_outlined,
-                  title: 'No payments here',
-                  message: 'Payments you make will be listed in this tab.',
+                  title: _controller.error == null
+                      ? 'No payments here'
+                      : 'Could not load payments',
+                  message: _controller.error ??
+                      'Payments you make will be listed in this tab.',
                 )
               else
                 ...filtered.map(
@@ -123,6 +140,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                   ),
                 ),
             ],
+          ),
           ),
         );
       },

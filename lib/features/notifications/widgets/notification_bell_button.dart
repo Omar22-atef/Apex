@@ -7,8 +7,19 @@ import '../services/notification_controller.dart';
 /// App bar bell icon with an unread badge. Opens the Notifications screen.
 ///
 /// Usage: `AppBar(actions: const [NotificationBellButton()])`
-class NotificationBellButton extends StatelessWidget {
+class NotificationBellButton extends StatefulWidget {
   const NotificationBellButton({super.key});
+
+  @override
+  State<NotificationBellButton> createState() => _NotificationBellButtonState();
+}
+
+class _NotificationBellButtonState extends State<NotificationBellButton> {
+  @override
+  void initState() {
+    super.initState();
+    NotificationController.instance.ensureLoaded();
+  }
 
   @override
   Widget build(BuildContext context) {

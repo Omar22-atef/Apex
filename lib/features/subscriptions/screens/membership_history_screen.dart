@@ -12,8 +12,17 @@ import '../widgets/subscription_history_card.dart';
 class MembershipHistoryScreen extends StatelessWidget {
   const MembershipHistoryScreen({super.key});
 
-  void _openReceipt(BuildContext context, SubscriptionRecord record) {
-    final payment = PaymentController.instance.findById(record.paymentId);
+  Future<void> _openReceipt(
+    BuildContext context,
+    SubscriptionRecord record,
+  ) async {
+    final paymentId = record.paymentId;
+    final payments = PaymentController.instance;
+    if (paymentId != null && payments.findById(paymentId) == null) {
+      await payments.load();
+    }
+    if (!context.mounted) return;
+    final payment = paymentId == null ? null : payments.findById(paymentId);
     if (payment == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Receipt not found for this period.')),
@@ -30,18 +39,25 @@ class MembershipHistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = MembershipController.instance;
+    if (!controller.hasLoaded && !controller.isLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => controller.load());
+    }
 
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final history = controller.history;
         final membership = controller.membership;
-        final totalSpent =
-            history.fold<double>(0, (sum, record) => sum + record.amount);
+        final totalSpent = history.fold<double>(
+          0,
+          (sum, record) => sum + (record.amount ?? 0),
+        );
 
         return Scaffold(
           appBar: AppBar(title: const Text('Membership History')),
-          body: history.isEmpty
+          body: history.isEmpty && (controller.isLoading || !controller.hasLoaded)
+              ? const Center(child: CircularProgressIndicator())
+              : history.isEmpty
               ? const Center(
                   child: EmptyState(
                     icon: Icons.history,

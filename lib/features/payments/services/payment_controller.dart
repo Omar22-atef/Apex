@@ -1,65 +1,75 @@
-import 'dart:math';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/routes/app_routes.dart';
-import '../../../core/utils/app_formatters.dart';
+import '../../booking/controllers/booking_controller.dart';
 import '../../booking/models/booking_model.dart';
-import '../../booking/services/booking_mock_service.dart';
-import '../../notifications/models/notification_model.dart';
 import '../../notifications/services/notification_controller.dart';
-import '../../subscriptions/models/subscription_model.dart';
 import '../../subscriptions/services/membership_controller.dart';
 import '../models/payment_model.dart';
 import '../models/payment_request_model.dart';
+import 'payment_service.dart';
+import 'stripe_checkout.dart';
+
+enum PaymentOutcome { success, cancelled, failed }
 
 /// Result returned to the Payment screen.
 class PaymentResult {
-  const PaymentResult.success(Payment this.payment) : errorMessage = null;
+  const PaymentResult._(this.outcome, {this.payment, this.message});
 
-  const PaymentResult.failure(String this.errorMessage, {this.payment});
+  const PaymentResult.success(Payment payment)
+      : this._(PaymentOutcome.success, payment: payment);
+  const PaymentResult.cancelled()
+      : this._(PaymentOutcome.cancelled, message: 'Payment cancelled.');
+  const PaymentResult.failure(String message)
+      : this._(PaymentOutcome.failed, message: message);
 
+  final PaymentOutcome outcome;
   final Payment? payment;
-  final String? errorMessage;
+  final String? message;
 
-  bool get isSuccess => errorMessage == null;
+  bool get isSuccess => outcome == PaymentOutcome.success && payment != null;
 }
 
-/// Simulates a payment gateway and keeps the payment history.
+/// Checkout + payment history.
 ///
-/// After a successful payment it also:
-/// - activates / renews the membership (MembershipController)
-/// - creates the booking (BookingMockService)
-/// - pushes an in-app notification (NotificationController)
-///
-/// Backend phase: replace the body of [processPayment] with an API call
-/// (e.g. `POST /payments`) and keep the same method signature so the UI
-/// does not change.
+/// Checkout flow:
+///   1. (booking only) create the booking as `pending` -> holds the slot
+///   2. Edge Function `create-payment-intent` (price read from database)
+///   3. Stripe PaymentSheet (member enters the card)
+///   4. Edge Function `finalize-payment` -> subscription / booking confirmed,
+///      payment + receipt + notification saved by the database
+///   If the member cancels or the card fails, the pending booking is
+///   cancelled so the slot becomes free again.
 class PaymentController extends ChangeNotifier {
   PaymentController._() {
-    _seedMockData();
+    _authSubscription =
+        Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.signedOut) clear();
+    });
   }
 
   static final PaymentController instance = PaymentController._();
 
-  /// Demo cards (shown on the Payment screen).
-  static const String successTestCard = '4242 4242 4242 4242';
-  static const String declinedTestCard = '4000 0000 0000 0002';
+  final PaymentService _service = PaymentService.instance;
+  // ignore: unused_field
+  late final StreamSubscription<AuthState> _authSubscription;
 
-  static const Duration _processingDelay = Duration(seconds: 2);
-
-  final List<Payment> _payments = [];
-  final Random _random = Random();
-  int _nextSequence = 1050;
+  List<Payment> _payments = [];
+  bool _isLoading = false;
+  bool _hasLoaded = false;
   bool _isProcessing = false;
+  String? _error;
 
-  bool get isProcessing => _isProcessing;
-
-  /// Newest first.
   List<Payment> get payments => List.unmodifiable(_payments);
+  bool get isLoading => _isLoading;
+  bool get hasLoaded => _hasLoaded;
+  bool get isProcessing => _isProcessing;
+  String? get error => _error;
 
   double get totalPaid => _payments
-      .where((p) => p.status == PaymentStatus.successful)
+      .where((p) => p.status == PaymentStatus.paid)
       .fold(0.0, (sum, p) => sum + p.amount);
 
   Payment? findById(String id) {
@@ -69,287 +79,140 @@ class PaymentController extends ChangeNotifier {
     return null;
   }
 
+  Future<void> load({bool force = true}) async {
+    if (_isLoading) return;
+    if (_hasLoaded && !force) return;
+
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final memberName = MembershipController.instance.membership?.memberName;
+      _payments = (await _service.fetchMyPayments())
+          .map((p) => memberName == null ? p : p.copyWith(payerName: memberName))
+          .toList();
+      _hasLoaded = true;
+    } on PaymentServiceException catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'Unable to load your payments.';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  void clear() {
+    _payments = [];
+    _hasLoaded = false;
+    _error = null;
+    notifyListeners();
+  }
+
   // ---------------------------------------------------------------------------
   // Checkout
   // ---------------------------------------------------------------------------
 
-  Future<PaymentResult> processPayment({
-    required PaymentRequest request,
-    required PaymentMethod method,
-    required String payerName,
-    PaymentCardDetails? card,
-    String? walletNumber,
-  }) async {
+  Future<PaymentResult> checkout(PaymentRequest request) async {
     if (_isProcessing) {
       return const PaymentResult.failure(
         'A payment is already being processed.',
       );
     }
-    if (method == PaymentMethod.creditCard && card == null) {
-      return const PaymentResult.failure('Please enter your card details.');
-    }
 
     _isProcessing = true;
     notifyListeners();
 
+    Booking? pendingBooking;
+    var charged = false;
+
     try {
-      // Simulated network / bank delay.
-      await Future<void>.delayed(_processingDelay);
-
-      // The slot may have been taken while the user was on this screen.
+      // 1. Booking: create it first so the slot is held while paying.
       final draft = request.booking;
-      if (draft != null &&
-          BookingMockService().isSlotBooked(
-            draft.facility.id,
-            draft.date,
-            draft.timeSlot,
-          )) {
-        return const PaymentResult.failure(
-          'This time slot is no longer available. '
-          'Please go back and choose another slot.',
+      if (draft != null) {
+        final created = await BookingController.instance.createBooking(
+          facility: draft.facility,
+          date: draft.date,
+          startTime: draft.slot.startTime,
+          endTime: draft.slot.endTime,
         );
+        if (created.booking == null) {
+          return PaymentResult.failure(
+            created.error ?? 'Unable to reserve this slot.',
+          );
+        }
+        pendingBooking = created.booking;
       }
 
-      final accountDigits = method == PaymentMethod.creditCard
-          ? card!.digits
-          : (walletNumber ?? '').replaceAll(RegExp(r'\D'), '');
-      final last4 = accountDigits.length >= 4
-          ? accountDigits.substring(accountDigits.length - 4)
-          : accountDigits;
-      final sequence = _nextSequence++;
-      final paymentId = 'PAY-$sequence';
-
-      // Simulated decline.
-      if (method == PaymentMethod.creditCard &&
-          card!.digits == declinedTestCard.replaceAll(' ', '')) {
-        const reason = 'Your card was declined by the bank. '
-            'Please try another card.';
-        final failed = _buildPayment(
-          id: paymentId,
-          sequence: sequence,
-          request: request,
-          method: method,
-          last4: last4,
-          cardBrand: card!.brand,
-          payerName: payerName,
-          status: PaymentStatus.failed,
-          failureReason: reason,
-        );
-        _payments.insert(0, failed);
-        NotificationController.instance.push(
-          title: 'Payment failed',
-          body: 'Your payment of ${AppFormatters.currency(request.amount)} '
-              'for ${request.itemName} was declined.',
-          type: NotificationType.payment,
-          route: AppRoutes.paymentHistory,
-        );
-        return PaymentResult.failure(reason, payment: failed);
-      }
-
-      final referenceId = _fulfil(request, paymentId);
-
-      final payment = _buildPayment(
-        id: paymentId,
-        sequence: sequence,
-        request: request,
-        method: method,
-        last4: last4,
-        cardBrand: method == PaymentMethod.creditCard ? card!.brand : null,
-        payerName: payerName,
-        status: PaymentStatus.successful,
-        referenceId: referenceId,
+      // 2. PaymentIntent (the server decides the amount).
+      final intent = await _service.createPaymentIntent(
+        planId: request.plan?.id,
+        bookingId: pendingBooking?.id,
       );
-      _payments.insert(0, payment);
-      _notifySuccess(payment);
 
+      // 3. Stripe PaymentSheet.
+      final sheet = await StripeCheckout.present(
+        clientSecret: intent.clientSecret,
+        customerName: MembershipController.instance.membership?.memberName,
+      );
+      if (sheet.status == StripeCheckoutStatus.canceled) {
+        await _releaseBooking(pendingBooking);
+        return const PaymentResult.cancelled();
+      }
+      if (sheet.status == StripeCheckoutStatus.failed) {
+        await _releaseBooking(pendingBooking);
+        return PaymentResult.failure(sheet.message ?? 'Payment failed.');
+      }
+      charged = true;
+
+      // 4. Record it (subscription / booking confirmed by the database).
+      final paymentId = await _service.finalizePayment(intent.paymentIntentId);
+
+      await Future.wait([
+        load(),
+        MembershipController.instance.refresh(),
+        NotificationController.instance.load(),
+        if (draft != null) BookingController.instance.loadMyBookings(),
+      ]);
+
+      final payment = findById(paymentId);
+      if (payment == null) {
+        return const PaymentResult.failure(
+          'Payment received. It will appear in Payment History shortly.',
+        );
+      }
       return PaymentResult.success(payment);
+    } on PaymentServiceException catch (e) {
+      // Never cancel the booking after the card was charged:
+      // the webhook will still confirm it.
+      if (!charged) await _releaseBooking(pendingBooking);
+      return PaymentResult.failure(e.message);
+    } catch (_) {
+      if (!charged) await _releaseBooking(pendingBooking);
+      return const PaymentResult.failure('Payment failed. Please try again.');
     } finally {
       _isProcessing = false;
       notifyListeners();
     }
   }
 
-  /// Marks the payment linked to [referenceId] as refunded
-  /// (used when a paid booking is cancelled).
-  void refundByReference(String referenceId) {
-    final index = _payments.indexWhere(
-      (p) =>
-          p.referenceId == referenceId && p.status == PaymentStatus.successful,
-    );
-    if (index == -1) return;
-
-    final refunded = _payments[index].copyWith(status: PaymentStatus.refunded);
-    _payments[index] = refunded;
-    notifyListeners();
-
-    NotificationController.instance.push(
-      title: 'Refund issued',
-      body: '${AppFormatters.currency(refunded.amount)} for '
-          '${refunded.itemName} will be returned to ${refunded.methodLabel}.',
-      type: NotificationType.payment,
-      route: AppRoutes.paymentHistory,
-    );
+  /// Called after a booking is cancelled: returns the money in Stripe.
+  /// The database already marked the payment as refunded (trigger).
+  Future<void> refundBookingIfPaid(String bookingId) async {
+    try {
+      await _service.refundBookingPayment(bookingId);
+    } catch (e) {
+      debugPrint('Refund request failed: $e');
+    }
+    await Future.wait([load(), NotificationController.instance.load()]);
   }
 
-  // ---------------------------------------------------------------------------
-  // Helpers
-  // ---------------------------------------------------------------------------
-
-  /// Applies what the user paid for and returns its reference id.
-  String _fulfil(PaymentRequest request, String paymentId) {
-    final plan = request.plan;
-    if (plan != null) {
-      final record = MembershipController.instance.activate(
-        plan: plan,
-        paymentId: paymentId,
-      );
-      return record.referenceId;
+  Future<void> _releaseBooking(Booking? booking) async {
+    if (booking == null) return;
+    try {
+      await BookingController.instance.cancelBooking(booking);
+    } catch (e) {
+      debugPrint('Could not release pending booking: $e');
     }
-
-    final draft = request.booking;
-    if (draft != null) {
-      final booking = BookingMockService().addBooking(
-        facilityId: draft.facility.id,
-        facilityName: draft.facility.name,
-        date: draft.date,
-        timeSlot: draft.timeSlot,
-        pricePerHour: draft.facility.pricePerHour,
-      );
-      return booking.referenceId;
-    }
-
-    return paymentId;
-  }
-
-  void _notifySuccess(Payment payment) {
-    final notifications = NotificationController.instance;
-
-    if (payment.purpose.isMembership) {
-      final membership = MembershipController.instance.membership;
-      final expiry = membership != null
-          ? AppFormatters.date(membership.expiryDate)
-          : '-';
-      notifications.push(
-        title: payment.purpose == PaymentPurpose.renewal
-            ? 'Membership renewed'
-            : 'Membership activated',
-        body: 'Payment of ${AppFormatters.currency(payment.amount)} received. '
-            'Your ${payment.itemName} is valid until $expiry.',
-        type: NotificationType.membership,
-        route: AppRoutes.subscriptionDetails,
-      );
-    } else {
-      notifications.push(
-        title: 'Booking confirmed',
-        body: '${payment.itemName} is booked. '
-            'Paid ${AppFormatters.currency(payment.amount)} '
-            '(${payment.referenceId}).',
-        type: NotificationType.booking,
-        route: AppRoutes.myBookings,
-      );
-    }
-  }
-
-  Payment _buildPayment({
-    required String id,
-    required int sequence,
-    required PaymentRequest request,
-    required PaymentMethod method,
-    required String last4,
-    required String payerName,
-    required PaymentStatus status,
-    String? cardBrand,
-    String? referenceId,
-    String? failureReason,
-    DateTime? createdAt,
-  }) {
-    final date = createdAt ?? DateTime.now();
-    return Payment(
-      id: id,
-      receiptNumber:
-          'RCPT-${date.year}-${sequence.toString().padLeft(6, '0')}',
-      transactionId: 'TXN${100000000 + _random.nextInt(900000000)}',
-      purpose: request.purpose,
-      itemName: request.itemName,
-      description: request.description,
-      amount: request.amount,
-      method: method,
-      accountLast4: last4,
-      cardBrand: cardBrand,
-      payerName: payerName,
-      createdAt: date,
-      status: status,
-      referenceId: referenceId,
-      failureReason: failureReason,
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Mock data (matches the seeded membership history and bookings)
-  // ---------------------------------------------------------------------------
-
-  void _seedMockData() {
-    const payer = 'Club Member';
-    var sequence = 1001;
-
-    // Membership payments.
-    final history = MembershipController.instance.history.reversed;
-    for (final record in history) {
-      final purpose = record.action == SubscriptionAction.renewal
-          ? PaymentPurpose.renewal
-          : PaymentPurpose.membership;
-      _payments.add(
-        Payment(
-          id: record.paymentId,
-          receiptNumber: 'RCPT-${record.createdAt.year}-'
-              '${(sequence++).toString().padLeft(6, '0')}',
-          transactionId: 'TXN${100000000 + _random.nextInt(900000000)}',
-          purpose: purpose,
-          itemName: '${record.planName} Membership',
-          description: record.action.label,
-          amount: record.amount,
-          method: PaymentMethod.creditCard,
-          accountLast4: '4242',
-          cardBrand: 'Visa',
-          payerName: payer,
-          createdAt: record.createdAt,
-          status: PaymentStatus.successful,
-          referenceId: record.referenceId,
-        ),
-      );
-    }
-
-    // Booking payments.
-    final now = DateTime.now();
-    for (final booking in BookingMockService().bookings) {
-      var paidAt = booking.date
-          .subtract(const Duration(days: 3))
-          .add(const Duration(hours: 14));
-      if (paidAt.isAfter(now)) {
-        paidAt = now.subtract(const Duration(days: 1, hours: 2));
-      }
-      _payments.add(
-        Payment(
-          id: 'PAY-${sequence + 20}',
-          receiptNumber: 'RCPT-${paidAt.year}-'
-              '${(sequence++).toString().padLeft(6, '0')}',
-          transactionId: 'TXN${100000000 + _random.nextInt(900000000)}',
-          purpose: PaymentPurpose.booking,
-          itemName: booking.facilityName,
-          description: 'Facility Booking',
-          amount: booking.totalPrice,
-          method: PaymentMethod.mobileWallet,
-          accountLast4: '0192',
-          payerName: payer,
-          createdAt: paidAt,
-          status: booking.status == BookingStatus.cancelled
-              ? PaymentStatus.refunded
-              : PaymentStatus.successful,
-          referenceId: booking.referenceId,
-        ),
-      );
-    }
-
-    _payments.sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 }
