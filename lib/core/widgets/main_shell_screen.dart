@@ -16,6 +16,7 @@ class MainShellScreen extends StatefulWidget {
 
 class _MainShellScreenState extends State<MainShellScreen> {
   int _currentIndex = 0;
+  final Set<int> _visitedTabs = {0};
 
   static const List<Widget> _pages = [
     FacilitiesScreen(),
@@ -31,11 +32,20 @@ class _MainShellScreenState extends State<MainShellScreen> {
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _pages,
+        children: List<Widget>.generate(_pages.length, (index) {
+          // Several tabs fetch data in initState. Mount them on first visit so
+          // the initial screen does not start every request at once.
+          return _visitedTabs.contains(index)
+              ? _pages[index]
+              : const SizedBox.shrink();
+        }),
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        onTap: (index) => setState(() {
+          _visitedTabs.add(index);
+          _currentIndex = index;
+        }),
         type: BottomNavigationBarType.fixed,
         items: const [
           BottomNavigationBarItem(
