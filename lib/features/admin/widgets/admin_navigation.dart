@@ -113,44 +113,66 @@ class AdminNavigation extends StatelessWidget {
     final bool moreSelected = AdminSection.overflow.contains(current);
 
     return Container(
-      color: AppColors.midnightBlack,
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 64,
-          child: Row(
-            children: [
-              _NavItem(
-                icon: Icons.dashboard_outlined,
-                label: 'Home',
-                selected: current == AdminSection.dashboard,
-                onTap: () => onSelected(AdminSection.dashboard),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      decoration: BoxDecoration(
+        color: AppColors.midnightBlack,
+        borderRadius: AppRadius.extraLarge,
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.limeGlow,
+            blurRadius: 18,
+            spreadRadius: -8,
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: AppRadius.extraLarge,
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            splashFactory: NoSplash.splashFactory,
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+          ),
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: 64,
+              child: Row(
+                children: [
+                  _NavItem(
+                    icon: Icons.dashboard_outlined,
+                    label: 'Home',
+                    selected: current == AdminSection.dashboard,
+                    onTap: () => onSelected(AdminSection.dashboard),
+                  ),
+                  _NavItem(
+                    icon: Icons.group_outlined,
+                    label: 'Members',
+                    selected: current == AdminSection.members,
+                    onTap: () => onSelected(AdminSection.members),
+                  ),
+                  _NavItem(
+                    icon: Icons.event_available_outlined,
+                    label: 'Bookings',
+                    selected: current == AdminSection.bookings,
+                    onTap: () => onSelected(AdminSection.bookings),
+                  ),
+                  _NavItem(
+                    icon: Icons.payments_outlined,
+                    label: 'Payments',
+                    selected: current == AdminSection.payments,
+                    onTap: () => onSelected(AdminSection.payments),
+                  ),
+                  _NavItem(
+                    icon: Icons.grid_view_rounded,
+                    label: 'More',
+                    selected: moreSelected,
+                    onTap: () => _openMore(context),
+                  ),
+                ],
               ),
-              _NavItem(
-                icon: Icons.group_outlined,
-                label: 'Members',
-                selected: current == AdminSection.members,
-                onTap: () => onSelected(AdminSection.members),
-              ),
-              _NavItem(
-                icon: Icons.event_available_outlined,
-                label: 'Bookings',
-                selected: current == AdminSection.bookings,
-                onTap: () => onSelected(AdminSection.bookings),
-              ),
-              _NavItem(
-                icon: Icons.payments_outlined,
-                label: 'Payments',
-                selected: current == AdminSection.payments,
-                onTap: () => onSelected(AdminSection.payments),
-              ),
-              _NavItem(
-                icon: Icons.grid_view_rounded,
-                label: 'More',
-                selected: moreSelected,
-                onTap: () => _openMore(context),
-              ),
-            ],
+            ),
           ),
         ),
       ),
