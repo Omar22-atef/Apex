@@ -64,9 +64,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
           ),
           children: [
             _buildFilterChip('All', null),
-            _buildFilterChip('Pending', BookingStatus.pending),
             _buildFilterChip('Confirmed', BookingStatus.confirmed),
-            _buildFilterChip('Completed', BookingStatus.completed),
             _buildFilterChip('Cancelled', BookingStatus.cancelled),
           ],
         ),

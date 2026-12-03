@@ -64,7 +64,6 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
           children: [
             _buildFilterChip('All', null),
             _buildFilterChip('Registered', RegistrationStatus.registered),
-            _buildFilterChip('Attended', RegistrationStatus.attended),
             _buildFilterChip('Cancelled', RegistrationStatus.cancelled),
           ],
         ),
