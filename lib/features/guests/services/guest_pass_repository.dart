@@ -191,22 +191,20 @@ class GuestPassRepository {
   }
 
   Future<Map<String, dynamic>> getCurrentMemberProfile() async {
-  final user = _client.auth.currentUser;
+    final user = _client.auth.currentUser;
 
-  if (user == null) {
-    throw Exception('No authenticated user found.');
+    if (user == null) {
+      throw Exception('No authenticated user found.');
+    }
+
+    final profile = await _client
+        .from('profiles')
+        .select('full_name, membership_number')
+        .eq('id', user.id)
+        .single();
+
+    return profile;
   }
-
-  final profile = await _client
-      .from('profiles')
-      .select('full_name, membership_number')
-      .eq('id', user.id)
-      .single();
-
-  return profile;
-}
-
-
 
   String _formatEventDate(String value) {
     final date = DateTime.parse(value);

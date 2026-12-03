@@ -242,7 +242,8 @@ class _GuestPassTicketCardState extends State<GuestPassTicketCard> {
                           child: _CredentialBox(
                             header: 'CLUB SPONSOR',
                             value: widget.sponsorName,
-                            footer: 'MEMBER NO: ${widget.sponsorMembershipNumber}',
+                            footer:
+                                'MEMBER NO: ${widget.sponsorMembershipNumber}',
                             footerColor: AppColors.limeNeon,
                           ),
                         ),

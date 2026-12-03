@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
-import '../../../core/routes/app_routes.dart';
 import '../../../core/utils/validators.dart';
 import '../services/auth_controller.dart';
 import '../widgets/auth_scaffold.dart';

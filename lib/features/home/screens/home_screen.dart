@@ -43,7 +43,7 @@ class _LandingView extends StatelessWidget {
         'assets/images/home_bg.jpg',
         fit: BoxFit.cover,
         alignment: const Alignment(-0.35, 0), // keeps the man in frame
-        errorBuilder: (_, __, ___) =>
+        errorBuilder: (_, _, _)=>
         const ColoredBox(color: AppColors.midnightBlack),
       ),
 

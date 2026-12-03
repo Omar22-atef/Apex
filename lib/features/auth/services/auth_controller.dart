@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/member_model.dart';
-import 'dart:typed_data';
 /// Authentication + current member, backed by Supabase.
 class AuthController extends ChangeNotifier {
   AuthController._();

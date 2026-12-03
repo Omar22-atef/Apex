@@ -109,7 +109,7 @@ class _NotificationsView extends StatelessWidget {
                     AppSpacing.space2xl,
                   ),
                   itemCount: items.length,
-                  separatorBuilder: (_, __) =>
+                  separatorBuilder: (_, _) =>
                       const SizedBox(height: AppSpacing.spaceSm),
                   itemBuilder: (context, index) {
                     final notification = items[index];

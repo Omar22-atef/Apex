@@ -178,7 +178,7 @@ class AdminDataService {
           'account': _cap(account),
           'start': start ?? '—',
           'expiry': end ?? '—',
-          'daysLeft': valid ? _daysUntil(end!) : null,
+          'daysLeft': valid ? _daysUntil(end) : null,
           'joined': _day(r['created_at']),
           'createdAt': r['created_at'],
         };
@@ -373,7 +373,7 @@ class AdminDataService {
             .from('facilities')
             .update({
           ..._facilityData(f),
-          if (imagePath != null) 'image_path': imagePath,
+          ?imagePath != null ? 'image_path' : null: imagePath,
         })
             .eq('id', id)
             .select('id');
@@ -499,7 +499,7 @@ class AdminDataService {
         final data = await _eventData(f);
         final res = await _db
             .from('events')
-            .update({...data, if (imagePath != null) 'image_path': imagePath})
+            .update({...data, ?imagePath != null ? 'image_path' : null: imagePath})
             .eq('id', id)
             .select('id');
         _ensureChanged(res);

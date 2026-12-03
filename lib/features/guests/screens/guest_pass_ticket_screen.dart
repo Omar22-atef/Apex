@@ -39,7 +39,7 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
   @override
   void initState() {
     super.initState();
-      _loadSponsorProfile();
+    _loadSponsorProfile();
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
@@ -99,45 +99,47 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
   }
 
   Future<void> _handleSharePass() async {
-    if (_isBusy) return;
+  if (_isBusy) return;
 
-    setState(() => _isBusy = true);
+  setState(() => _isBusy = true);
 
-    try {
-      final record = widget.record;
-      final pdfBytes = await GuestPassPdfService.generate(record);
+  try {
+    final record = widget.record;
 
-      final renderObject = context.findRenderObject();
+    // Get the share position before the async operation.
+    final renderObject = context.findRenderObject();
 
-      final Rect? shareOrigin =
-          renderObject is RenderBox && renderObject.hasSize
-          ? renderObject.localToGlobal(Offset.zero) & renderObject.size
-          : null;
+    final Rect? shareOrigin =
+        renderObject is RenderBox && renderObject.hasSize
+            ? renderObject.localToGlobal(Offset.zero) & renderObject.size
+            : null;
 
-      await SharePlus.instance.share(
-        ShareParams(
-          title: 'Apex Guest Invitation',
-          text:
-              'Guest invitation for ${record.guestName}. '
-              'Visit date: ${record.visitDate}. '
-              'The attached PDF contains the reusable QR pass.',
-          files: [XFile.fromData(pdfBytes, mimeType: 'application/pdf')],
-          fileNameOverrides: [_pdfFileName],
-          sharePositionOrigin: shareOrigin,
-        ),
-      );
-    } catch (error) {
-      if (!mounted) return;
+    final pdfBytes = await GuestPassPdfService.generate(record);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not share guest pass: $error')),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isBusy = false);
-      }
+    await SharePlus.instance.share(
+      ShareParams(
+        title: 'Apex Guest Invitation',
+        text:
+            'Guest invitation for ${record.guestName}. '
+            'Visit date: ${record.visitDate}. '
+            'The attached PDF contains the reusable QR pass.',
+        files: [XFile.fromData(pdfBytes, mimeType: 'application/pdf')],
+        fileNameOverrides: [_pdfFileName],
+        sharePositionOrigin: shareOrigin,
+      ),
+    );
+  } catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not share guest pass: $error')),
+    );
+  } finally {
+    if (mounted) {
+      setState(() => _isBusy = false);
     }
   }
+}
 
   Future<void> _handleDownloadPdf() async {
     if (_isBusy) return;
@@ -162,51 +164,51 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
   }
 
   Future<void> _loadSponsorProfile() async {
-  try {
-    final client = Supabase.instance.client;
-    final user = client.auth.currentUser;
+    try {
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser;
 
-    if (user == null) {
-      throw Exception('No authenticated user found.');
+      if (user == null) {
+        throw Exception('No authenticated user found.');
+      }
+
+      final profile = await client
+          .from('profiles')
+          .select('full_name, membership_number')
+          .eq('id', user.id)
+          .maybeSingle();
+
+      if (profile == null) {
+        throw Exception('Member profile not found.');
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _sponsorName =
+            (profile['full_name'] as String?)?.trim().isNotEmpty == true
+            ? (profile['full_name'] as String).trim()
+            : 'Club Member';
+
+        _sponsorMembershipNumber =
+            (profile['membership_number'] as String?)?.trim().isNotEmpty == true
+            ? (profile['membership_number'] as String).trim()
+            : 'Unavailable';
+
+        _isLoadingProfile = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _sponsorName = 'Club Member';
+        _sponsorMembershipNumber = 'Unavailable';
+        _isLoadingProfile = false;
+      });
+
+      debugPrint('Error loading sponsor profile: $error');
     }
-
-    final profile = await client
-        .from('profiles')
-        .select('full_name, membership_number')
-        .eq('id', user.id)
-        .maybeSingle();
-
-    if (profile == null) {
-      throw Exception('Member profile not found.');
-    }
-
-    if (!mounted) return;
-
-    setState(() {
-      _sponsorName =
-          (profile['full_name'] as String?)?.trim().isNotEmpty == true
-              ? (profile['full_name'] as String).trim()
-              : 'Club Member';
-
-      _sponsorMembershipNumber =
-          (profile['membership_number'] as String?)?.trim().isNotEmpty == true
-              ? (profile['membership_number'] as String).trim()
-              : 'Unavailable';
-
-      _isLoadingProfile = false;
-    });
-  } catch (error) {
-    if (!mounted) return;
-
-    setState(() {
-      _sponsorName = 'Club Member';
-      _sponsorMembershipNumber = 'Unavailable';
-      _isLoadingProfile = false;
-    });
-
-    debugPrint('Error loading sponsor profile: $error');
   }
-}
 
   @override
   Widget build(BuildContext context) {
@@ -286,27 +288,27 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
 
               // 1. Dynamic QR Pass Ticket Card
               if (_isLoadingProfile)
-  const Padding(
-    padding: EdgeInsets.all(32),
+                const Padding(
+                  padding: EdgeInsets.all(32),
     child: Center(
       child: CircularProgressIndicator(),
     ),
-  )
+                )
               else
-              GuestPassTicketCard(
-                guestName: record.guestName,
-                visitDate: record.visitDate,
-                invitationCode: record.passCode,
-                sponsorName: _sponsorName,
-                sponsorMembershipNumber: _sponsorMembershipNumber,
+                GuestPassTicketCard(
+                  guestName: record.guestName,
+                  visitDate: record.visitDate,
+                  invitationCode: record.passCode,
+                  sponsorName: _sponsorName,
+                  sponsorMembershipNumber: _sponsorMembershipNumber,
 
-        
-                // New QR validity properties
-                qrData: record.qrToken,
-                expiresAt: record.expiresAt,
-                remaining: _remainingDuration,
-                isExpired: record.isExpired,
-              ),
+
+                  // New QR validity properties
+                  qrData: record.qrToken,
+                  expiresAt: record.expiresAt,
+                  remaining: _remainingDuration,
+                  isExpired: record.isExpired,
+                ),
               const SizedBox(height: AppSpacing.spaceMd),
 
               // 2. Authorized Zones & Guest Contact Summary Card

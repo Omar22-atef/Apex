@@ -66,10 +66,10 @@ class _ChartCard extends StatelessWidget {
 }
 
 class _EmptyChart extends StatelessWidget {
-  const _EmptyChart(this.message, {this.dark = false});
+  const _EmptyChart(this.message);
 
   final String message;
-  final bool dark;
+
 
   @override
   Widget build(BuildContext context) {

@@ -572,9 +572,12 @@ class _CreateGuestPassScreenState extends State<CreateGuestPassScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final remaining = GuestPassController.instance.remainingPasses;
+    final guestController = GuestPassController.instance;
+
+    final remaining = guestController.remainingPasses;
 
     final canSubmit =
+        guestController.canGenerate &&
         !_isSubmitting &&
         !_isLoadingPrivileges &&
         _privilegeLoadError == null &&

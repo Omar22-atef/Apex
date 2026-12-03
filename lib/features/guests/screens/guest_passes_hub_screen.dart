@@ -7,7 +7,6 @@ import '../services/guest_pass_controller.dart';
 import '../widgets/pass_history_card.dart';
 import '../../profile/widgets/profile_app_bar_action.dart';
 
-
 class GuestPassesHubScreen extends StatefulWidget {
   const GuestPassesHubScreen({super.key});
   @override
@@ -18,7 +17,7 @@ class _GuestPassesHubScreenState extends State<GuestPassesHubScreen> {
   @override
   void initState() {
     super.initState();
-    GuestPassController.instance.loadHistory();
+    GuestPassController.instance.loadHistory(forceRefresh: true);
   }
 
   void _openCreatePassForm(
@@ -53,25 +52,21 @@ class _GuestPassesHubScreenState extends State<GuestPassesHubScreen> {
       animation: controller,
       builder: (context, _) {
         final historyPasses = controller.history;
-        final remainingPasses = controller.remainingPasses;
         final canGenerate = controller.hasLoaded && controller.canGenerate;
 
         return Scaffold(
           backgroundColor: AppColors.surface,
           appBar: AppBar(
-  automaticallyImplyLeading: false,
-  backgroundColor: AppColors.surface.withValues(alpha: 0.92),
-  title: Text(
-    'Guest Passes',
-    style: AppTextStyles.headlineSmall.copyWith(
-      color: AppColors.onSurface,
-    ),
-  ),
-  actions: const [
-     ProfileAppBarAction(),
-    
-  ],
-),
+            automaticallyImplyLeading: false,
+            backgroundColor: AppColors.surface.withValues(alpha: 0.92),
+            title: Text(
+              'Guest Passes',
+              style: AppTextStyles.headlineSmall.copyWith(
+                color: AppColors.onSurface,
+              ),
+            ),
+            actions: const [ProfileAppBarAction()],
+          ),
           body: SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(
@@ -83,8 +78,7 @@ class _GuestPassesHubScreenState extends State<GuestPassesHubScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 1. Allocation Status Overview Banner (updates remaining count)
-                  _buildAllocationBanner(remainingPasses),
+                  _buildAllocationBanner(controller),
                   const SizedBox(height: AppSpacing.spaceMd),
 
                   // 2. Primary CTA to Open Create Form
@@ -186,9 +180,14 @@ class _GuestPassesHubScreenState extends State<GuestPassesHubScreen> {
     );
   }
 
-  Widget _buildAllocationBanner(int remainingPasses) {
-    const totalPasses = GuestPassController.totalPasses;
-    final progressValue = (remainingPasses / totalPasses).clamp(0.0, 1.0);
+  Widget _buildAllocationBanner(GuestPassController controller) {
+    final totalPasses = controller.totalPasses;
+    final remainingPasses = controller.remainingPasses;
+    final usedPasses = controller.usedPasses;
+
+    final progressValue = totalPasses > 0
+        ? (usedPasses / totalPasses).clamp(0.0, 1.0).toDouble()
+        : 0.0;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.spaceMd),
@@ -243,9 +242,11 @@ class _GuestPassesHubScreenState extends State<GuestPassesHubScreen> {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                'ACTIVE TIER: FOUNDERS CLUB',
-                                style: AppTextStyles.labelCaps.copyWith(
-                                  color: AppColors.limeNeon,
+                                controller.hasActiveMembership
+                                    ? 'ACTIVE TIER: ${controller.membershipPlanName.toUpperCase()}'
+                                    : 'NO ACTIVE MEMBERSHIP',
+                                style: TextStyle(
+                                  // Keep your existing styles here
                                 ),
                               ),
                             ],

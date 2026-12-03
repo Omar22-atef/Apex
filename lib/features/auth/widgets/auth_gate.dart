@@ -33,7 +33,7 @@ class _AuthGateState extends State<AuthGate> {
             final member = _auth.currentMember;
             if (member == null) return const LoginScreen();
 
-            // TODO (Home step): replace these temporary buttons
+        
             if (member.isAdmin) {
               return const AdminDashboardScreen();
             }

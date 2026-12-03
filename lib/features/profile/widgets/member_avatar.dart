@@ -33,7 +33,7 @@ class MemberAvatar extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _buildInitials(),
+        errorBuilder: (_, _, _) => _buildInitials(),
         loadingBuilder: (context, child, progress) {
           if (progress == null) return child;
           return const Center(
