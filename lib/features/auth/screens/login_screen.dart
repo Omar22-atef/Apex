@@ -151,25 +151,6 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.spaceLg),
-
-          // Demo accounts hint (remove when the backend is ready)
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.cardPadding),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceMuted,
-              borderRadius: AppRadius.medium,
-              border: Border.all(color: AppColors.borderLight),
-            ),
-            child: Text(
-              'Demo accounts (password: Demo1234)\n'
-                  'Active: demo@smartclub.com\n'
-                  'Expired: expired@smartclub.com',
-              style: AppTextStyles.labelMedium.copyWith(
-                color: AppColors.onSurfaceVariant,
-                height: 1.6,
-              ),
-            ),
-          ),
         ],
       ),
     );

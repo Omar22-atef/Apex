@@ -24,7 +24,6 @@ import '../../features/subscriptions/screens/membership_plans_screen.dart';
 import '../../features/subscriptions/screens/renewal_screen.dart';
 import '../../features/subscriptions/screens/subscription_details_screen.dart';
 import '../constants/app_constants.dart';
-import '../widgets/main_shell_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/forgot_password_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
@@ -71,9 +70,9 @@ class AppRoutes {
   AppRoutes._();
 
   // Shell
-  static const String home = '/';            // animated splash (app start)
-  static const String welcome = '/welcome';  // landing page (guest) / AuthGate (logged in)
-  static const String main = '/main';        // direct entry to AuthGate
+  static const String home = '/';
+  static const String welcome = '/welcome';
+  static const String main = '/main';
   // Auth
   static const String login = '/login';
   static const String register = '/register';

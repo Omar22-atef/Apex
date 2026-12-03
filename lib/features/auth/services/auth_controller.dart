@@ -275,19 +275,25 @@ class AuthController extends ChangeNotifier {
   /// Returns null on success, or an error message.
   /// Unknown emails still "succeed" so the app never reveals
   /// which emails are registered.
+
   Future<String?> requestPasswordReset(String email) async {
     try {
-      await _client.auth.resetPasswordForEmail(email.trim().toLowerCase());
+      await _client.auth.resetPasswordForEmail(
+        email.trim().toLowerCase(),
+      );
+
       return null;
     } on AuthException catch (e) {
       if (e.statusCode == '429') {
-        return 'Too many emails were sent. Please try again in an hour.';
+        return 'Too many emails were sent. Please try again later.';
       }
-      return null;
+
+      return 'Could not send the reset code. Please try again.';
     } catch (_) {
       return 'Could not connect. Check your internet and try again.';
     }
   }
+
   /// Step 2 of password reset: verify the code from the email,
   /// then save the new password. Returns null on success.
   Future<String?> resetPasswordWithCode({

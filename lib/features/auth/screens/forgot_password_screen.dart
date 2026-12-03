@@ -62,7 +62,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       return;
     }
 
-    _showMessage('We sent a code to ${_emailController.text.trim()}');
+    _showMessage('If an account exists with this email, you will receive a password reset code.',);
     setState(() => _stage = _ResetStage.code);
   }
 
@@ -155,7 +155,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           Text('Enter Code', style: AppTextStyles.headlineMedium),
           const SizedBox(height: AppSpacing.spaceSm),
           Text(
-            'We sent a code to ${_emailController.text.trim()}.',
+            'If an account exists with this email, you will receive a password reset code.',
             style: AppTextStyles.bodyMedium.copyWith(
               color: AppColors.onSurfaceVariant,
             ),

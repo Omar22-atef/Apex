@@ -201,36 +201,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ],
             ),
             const SizedBox(height: AppSpacing.spaceSm),
-
-            // Membership note
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.cardPadding),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceMuted,
-                borderRadius: AppRadius.medium,
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.card_membership,
-                    color: AppColors.secondary,
-                  ),
-                  const SizedBox(width: AppSpacing.itemSpacing),
-                  Expanded(
-                    child: Text(
-                      'New accounts start with a Basic membership '
-                          'valid for one year.',
-                      style: AppTextStyles.labelMedium.copyWith(
-                        color: AppColors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.spaceLg),
-
             // Create account button
             ElevatedButton(
               onPressed: _isSubmitting ? null : _submit,
