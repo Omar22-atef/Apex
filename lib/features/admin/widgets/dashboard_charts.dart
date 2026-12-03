@@ -3,7 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
-import '../data/admin_mock_data.dart';
+
+/// 1250 -> "1.3k", 80 -> "80".
+String _compact(double v) {
+  if (v >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}M';
+  if (v >= 1000) return '${(v / 1000).toStringAsFixed(1)}k';
+  return v.toStringAsFixed(v % 1 == 0 ? 0 : 1);
+}
 
 /// Shared white card with a title/subtitle used by every chart.
 class _ChartCard extends StatelessWidget {
@@ -59,27 +65,65 @@ class _ChartCard extends StatelessWidget {
   }
 }
 
-/// Animated gradient line chart: revenue per month.
-class RevenueLineChart extends StatelessWidget {
-  const RevenueLineChart({super.key});
+class _EmptyChart extends StatelessWidget {
+  const _EmptyChart(this.message, {this.dark = false});
+
+  final String message;
+  final bool dark;
 
   @override
   Widget build(BuildContext context) {
+    return SizedBox(
+      height: 120,
+      child: Center(
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Revenue (line) ─────────────────────────
+
+/// Animated gradient line chart: paid revenue per month.
+class RevenueLineChart extends StatelessWidget {
+  const RevenueLineChart({
+    super.key,
+    required this.labels,
+    required this.values,
+  });
+
+  final List<String> labels;
+  final List<double> values;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = values.fold<double>(0, (a, b) => a + b);
+    final hasData = values.length >= 2 && total > 0;
+
     return _ChartCard(
       dark: true,
       title: 'Revenue',
-      subtitle: 'Last 6 months',
-      child: SizedBox(
-        height: 180,
+      subtitle: hasData
+          ? 'Last 6 months • \$${_compact(total)} paid'
+          : 'Last 6 months',
+      child: !hasData
+          ? const _EmptyChart('No paid payments in the last 6 months yet.')
+          : SizedBox(
+        height: 190,
         child: TweenAnimationBuilder<double>(
+          key: ValueKey(values.join(',')),
           tween: Tween(begin: 0, end: 1),
           duration: const Duration(milliseconds: 1000),
           curve: Curves.easeOutCubic,
           builder: (context, t, _) => CustomPaint(
             size: Size.infinite,
             painter: _LinePainter(
-              labels: AdminMockData.revenueMonths,
-              values: AdminMockData.revenueValues,
+              labels: labels,
+              values: values,
               progress: t,
             ),
           ),
@@ -103,10 +147,12 @@ class _LinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const bottomPad = 22.0;
-    const topPad = 8.0;
+    const topPad = 22.0;
+    const sidePad = 14.0;
     final chartH = size.height - bottomPad - topPad;
+    final chartW = size.width - sidePad * 2;
     final maxV = values.reduce(math.max) * 1.15;
-    final minV = values.reduce(math.min) * 0.7;
+    if (maxV <= 0) return;
 
     final grid = Paint()
       ..color = Colors.white.withValues(alpha: 0.08)
@@ -116,18 +162,16 @@ class _LinePainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
     }
 
-    final stepX = size.width / (values.length - 1);
+    final stepX = chartW / (values.length - 1);
     final points = <Offset>[
       for (var i = 0; i < values.length; i++)
         Offset(
-          i * stepX,
-          topPad +
-              chartH -
-              ((values[i] - minV) / (maxV - minV)) * chartH * progress,
+          sidePad + i * stepX,
+          topPad + chartH - (values[i] / maxV) * chartH * progress,
         ),
     ];
 
-    // Smooth curve through the points
+    // Smooth curve through the points.
     final line = Path()..moveTo(points.first.dx, points.first.dy);
     for (var i = 0; i < points.length - 1; i++) {
       final p0 = points[i];
@@ -163,7 +207,8 @@ class _LinePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
-    for (final p in points) {
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
       canvas.drawCircle(p, 5, Paint()..color = AppColors.midnightBlack);
       canvas.drawCircle(
         p,
@@ -173,9 +218,26 @@ class _LinePainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5,
       );
+
+      // Value above each point (fades in with the animation).
+      if (values[i] > 0) {
+        final vp = TextPainter(
+          text: TextSpan(
+            text: _compact(values[i]),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.85 * progress),
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final x = (p.dx - vp.width / 2).clamp(0.0, size.width - vp.width);
+        vp.paint(canvas, Offset(x, math.max(0.0, p.dy - 18)));
+      }
     }
 
-    for (var i = 0; i < labels.length; i++) {
+    for (var i = 0; i < labels.length && i < points.length; i++) {
       final tp = TextPainter(
         text: TextSpan(
           text: labels[i],
@@ -183,31 +245,43 @@ class _LinePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      final x = (i * stepX - tp.width / 2).clamp(0.0, size.width - tp.width);
+      final x = (points[i].dx - tp.width / 2).clamp(0.0, size.width - tp.width);
       tp.paint(canvas, Offset(x, size.height - tp.height));
     }
   }
 
   @override
-  bool shouldRepaint(covariant _LinePainter old) => old.progress != progress;
+  bool shouldRepaint(covariant _LinePainter old) =>
+      old.progress != progress || old.values != values;
 }
+
+// ───────────────────────── Bookings (bars) ─────────────────────────
 
 /// Rounded bar chart: bookings per weekday, busiest day highlighted in lime.
 class BookingsBarChart extends StatelessWidget {
-  const BookingsBarChart({super.key});
+  const BookingsBarChart({
+    super.key,
+    required this.labels,
+    required this.values,
+  });
+
+  final List<String> labels;
+  final List<double> values;
 
   @override
   Widget build(BuildContext context) {
-    final values = AdminMockData.bookingValues;
-    final labels = AdminMockData.bookingDays;
-    final maxV = values.reduce(math.max);
+    final maxV = values.isEmpty ? 0.0 : values.reduce(math.max);
+    final total = values.fold<double>(0, (a, b) => a + b);
 
     return _ChartCard(
       title: 'Bookings',
-      subtitle: 'This week',
-      child: SizedBox(
+      subtitle: 'This week • ${total.toInt()} bookings',
+      child: values.isEmpty
+          ? const _EmptyChart('No booking data yet.')
+          : SizedBox(
         height: 160,
         child: TweenAnimationBuilder<double>(
+          key: ValueKey(values.join(',')),
           tween: Tween(begin: 0, end: 1),
           duration: const Duration(milliseconds: 900),
           curve: Curves.easeOutCubic,
@@ -231,9 +305,12 @@ class BookingsBarChart extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Container(
-                          height: 100 * (values[i] / maxV) * t,
+                          height: math.max(
+                            4.0,
+                            100.0 * (maxV == 0 ? 0.0 : values[i] / maxV) * t,
+                          ),
                           decoration: BoxDecoration(
-                            color: values[i] == maxV
+                            color: maxV > 0 && values[i] == maxV
                                 ? AppColors.limeNeon
                                 : AppColors.midnightBlack,
                             borderRadius: BorderRadius.circular(8),
@@ -241,7 +318,7 @@ class BookingsBarChart extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          labels[i],
+                          i < labels.length ? labels[i] : '',
                           style: const TextStyle(
                             fontSize: 11,
                             color: AppColors.textMuted,
@@ -259,38 +336,53 @@ class BookingsBarChart extends StatelessWidget {
   }
 }
 
-/// Donut chart: members per plan with a legend.
+// ───────────────────────── Plans (donut) ─────────────────────────
+
+/// Donut chart: valid subscriptions per plan, with a legend.
 class MembershipDonutChart extends StatelessWidget {
-  const MembershipDonutChart({super.key});
+  const MembershipDonutChart({super.key, required this.distribution});
+
+  /// plan name -> number of currently valid subscriptions.
+  final Map<String, double> distribution;
 
   static const List<Color> _colors = [
-    Color(0xFFB08D57), // Bronze
-    Color(0xFF9AA0A6), // Silver
-    AppColors.limeNeon, // Gold
-    AppColors.midnightBlack, // Platinum
+    AppColors.limeNeon,
+    AppColors.midnightBlack,
+    Color(0xFF9AA0A6),
+    Color(0xFFB08D57),
+    Color(0xFF506600),
+    Color(0xFF5B8DEF),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final data = AdminMockData.planDistribution;
-    final total = data.values.fold<double>(0, (a, b) => a + b);
-    final names = data.keys.toList();
+    final total = distribution.values.fold<double>(0, (a, b) => a + b);
+    final names = distribution.keys.toList();
+
+    if (total <= 0) {
+      return const _ChartCard(
+        title: 'Members by plan',
+        subtitle: 'Active members only',
+        child: _EmptyChart('No active members with a plan yet.'),
+      );
+    }
 
     return _ChartCard(
       title: 'Members by plan',
-      subtitle: 'All active subscriptions',
+      subtitle: 'Active members only • suspended & expired excluded',
       child: Row(
         children: [
           SizedBox(
             width: 130,
             height: 130,
             child: TweenAnimationBuilder<double>(
+              key: ValueKey(distribution.toString()),
               tween: Tween(begin: 0, end: 1),
               duration: const Duration(milliseconds: 1000),
               curve: Curves.easeOutCubic,
               builder: (context, t, _) => CustomPaint(
                 painter: _DonutPainter(
-                  values: data.values.toList(),
+                  values: distribution.values.toList(),
                   colors: _colors,
                   progress: t,
                 ),
@@ -306,7 +398,7 @@ class MembershipDonutChart extends StatelessWidget {
                         ),
                       ),
                       const Text(
-                        'members',
+                        'active',
                         style: TextStyle(
                           fontSize: 11,
                           color: AppColors.textMuted,
@@ -331,7 +423,7 @@ class MembershipDonutChart extends StatelessWidget {
                           width: 10,
                           height: 10,
                           decoration: BoxDecoration(
-                            color: _colors[i],
+                            color: _colors[i % _colors.length],
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -339,11 +431,14 @@ class MembershipDonutChart extends StatelessWidget {
                         Expanded(
                           child: Text(
                             names[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 13),
                           ),
                         ),
                         Text(
-                          '${(data[names[i]]! / total * 100).round()}%',
+                          '${distribution[names[i]]!.toInt()} '
+                              '(${(distribution[names[i]]! / total * 100).round()}%)',
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -383,6 +478,7 @@ class _DonutPainter extends CustomPainter {
       size.height - stroke,
     );
     final total = values.fold<double>(0, (a, b) => a + b);
+    if (total <= 0) return;
     var start = -math.pi / 2;
 
     for (var i = 0; i < values.length; i++) {
@@ -393,7 +489,7 @@ class _DonutPainter extends CustomPainter {
         math.max(0.0, sweep - gap),
         false,
         Paint()
-          ..color = colors[i]
+          ..color = colors[i % colors.length]
           ..style = PaintingStyle.stroke
           ..strokeWidth = stroke
           ..strokeCap = StrokeCap.round,
@@ -403,5 +499,6 @@ class _DonutPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _DonutPainter old) => old.progress != progress;
+  bool shouldRepaint(covariant _DonutPainter old) =>
+      old.progress != progress || old.values != values;
 }

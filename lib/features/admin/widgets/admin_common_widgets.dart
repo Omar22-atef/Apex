@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
 import '../../../core/constants/app_constants.dart';
 
 /// Admin-only colors that are not in the shared AppColors file.
@@ -96,9 +100,9 @@ class AdminSearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     OutlineInputBorder b(Color c) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: c),
-        );
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: c),
+    );
     return TextField(
       onChanged: onChanged,
       decoration: InputDecoration(
@@ -167,12 +171,15 @@ ChipTone toneFor(String status) {
     case 'Active':
     case 'Paid':
     case 'Completed':
+    case 'Confirmed':
+    case 'Published':
     case 'Checked In':
     case 'Available':
       return ChipTone.success;
     case 'Pending':
     case 'Upcoming':
     case 'Maintenance':
+    case 'Draft':
       return ChipTone.warning;
     case 'Suspended':
     case 'Expired':
@@ -341,12 +348,12 @@ void showAdminSnack(BuildContext context, String message) {
 }
 
 Future<bool?> showConfirmDialog(
-  BuildContext context, {
-  required String title,
-  required String message,
-  required String confirmLabel,
-  bool danger = false,
-}) {
+    BuildContext context, {
+      required String title,
+      required String message,
+      required String confirmLabel,
+      bool danger = false,
+    }) {
   return showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -372,89 +379,225 @@ Future<bool?> showConfirmDialog(
 const _sheetShape = RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24)));
 
 Widget _handle() => Center(
-      child: Container(
-        width: 40,
-        height: 4,
-        margin: const EdgeInsets.only(bottom: 16),
-        decoration: BoxDecoration(color: AppColors.borderLight, borderRadius: BorderRadius.circular(2)),
-      ),
-    );
+  child: Container(
+    width: 40,
+    height: 4,
+    margin: const EdgeInsets.only(bottom: 16),
+    decoration: BoxDecoration(color: AppColors.borderLight, borderRadius: BorderRadius.circular(2)),
+  ),
+);
 
 Future<void> showDetailsSheet(
-  BuildContext context, {
-  required String title,
-  String? status,
-  required Map<String, String> rows,
-  List<Widget> actions = const [],
-}) {
+    BuildContext context, {
+      required String title,
+      String? status,
+      required Map<String, String> rows,
+      List<Widget> actions = const [],
+      String? subtitle,
+    }) {
   return showModalBottomSheet(
     context: context,
+    isScrollControlled: true,
     backgroundColor: AppColors.pureWhite,
     shape: _sheetShape,
-    builder: (_) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _handle(),
-          Row(
-            children: [
-              Expanded(child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
-              if (status != null) StatusChip(status),
-            ],
-          ),
-          const SizedBox(height: 16),
-          for (final e in rows.entries)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(e.key, style: const TextStyle(color: AppColors.textMuted)),
-                  const SizedBox(width: 16),
-                  Flexible(child: Text(e.value, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w600))),
-                ],
-              ),
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.of(context).size.height * 0.88,
+    ),
+    builder: (_) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _handle(),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (status != null) StatusChip(status),
+              ],
             ),
-          const SizedBox(height: 16),
-          for (final a in actions) ...[a, const SizedBox(height: 8)],
-        ],
+            if (subtitle != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            for (final e in rows.entries)
+              if (e.value.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        e.key,
+                        style: const TextStyle(color: AppColors.textMuted),
+                      ),
+                      const SizedBox(width: 16),
+                      Flexible(
+                        child: Text(
+                          e.value,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 16),
+            for (final a in actions) ...[a, const SizedBox(height: 8)],
+          ],
+        ),
       ),
     ),
   );
 }
 
+/// Network image with a graceful icon fallback (facility / event photos).
+class AdminImage extends StatelessWidget {
+  const AdminImage({
+    super.key,
+    required this.url,
+    required this.fallbackIcon,
+    this.size = 44,
+    this.lime = false,
+  });
+
+  final String? url;
+  final IconData fallbackIcon;
+  final double size;
+  final bool lime;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = IconBox(fallbackIcon, size: size, lime: lime);
+    if (url == null) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Image.network(
+          url!,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => fallback,
+          loadingBuilder: (context, child, progress) =>
+          progress == null ? child : fallback,
+        ),
+      ),
+    );
+  }
+}
+
+/// One input of [showAdminFormSheet].
+///
+/// - [isDate]  : opens a date picker (value `YYYY-MM-DD`)
+/// - [isTime]  : opens a time picker (value `HH:MM`)
+/// - [options] : shows a dropdown with these values
+/// - [required]: false lets the field stay empty
 class FormFieldSpec {
-  const FormFieldSpec(this.key, this.label, {this.initial = '', this.keyboard = TextInputType.text, this.maxLines = 1, this.isDate = false});
+  const FormFieldSpec(
+      this.key,
+      this.label, {
+        this.initial = '',
+        this.keyboard = TextInputType.text,
+        this.maxLines = 1,
+        this.isDate = false,
+        this.isTime = false,
+        this.required = true,
+        this.options,
+        this.hint,
+        this.isSwitch = false,
+        this.switchLocks,
+      });
+
   final String key;
   final String label;
   final String initial;
   final TextInputType keyboard;
   final int maxLines;
   final bool isDate;
+  final bool isTime;
+  final bool required;
+  final List<String>? options;
+  final String? hint;
+
+  /// Shows an on/off switch. The value is `'true'` or `'false'`.
+  final bool isSwitch;
+
+  /// For a switch: key of another field that is set to `0` and locked while
+  /// the switch is on (used for the "Free" switch next to a price field).
+  final String? switchLocks;
 }
 
-Future<Map<String, String>?> showAdminFormSheet(
-  BuildContext context, {
-  required String title,
-  required List<FormFieldSpec> fields,
-  String submitLabel = 'Save',
-}) {
-  return showModalBottomSheet<Map<String, String>>(
+/// What the form sheet returns: the text values and (optionally) the image
+/// the admin picked.
+class AdminFormResult {
+  const AdminFormResult(this.values, {this.imageBytes, this.imageName});
+
+  final Map<String, String> values;
+  final Uint8List? imageBytes;
+  final String? imageName;
+
+  String operator [](String key) => values[key] ?? '';
+}
+
+Future<AdminFormResult?> showAdminFormSheet(
+    BuildContext context, {
+      required String title,
+      required List<FormFieldSpec> fields,
+      String submitLabel = 'Save',
+      bool withImage = false,
+      String? imageUrl,
+      bool imageRequired = false,
+    }) {
+  return showModalBottomSheet<AdminFormResult>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.pureWhite,
     shape: _sheetShape,
-    builder: (_) => _FormSheet(title: title, fields: fields, submitLabel: submitLabel),
+    builder: (_) => _FormSheet(
+      title: title,
+      fields: fields,
+      submitLabel: submitLabel,
+      withImage: withImage,
+      imageUrl: imageUrl,
+      imageRequired: imageRequired,
+    ),
   );
 }
 
 class _FormSheet extends StatefulWidget {
-  const _FormSheet({required this.title, required this.fields, required this.submitLabel});
+  const _FormSheet({
+    required this.title,
+    required this.fields,
+    required this.submitLabel,
+    required this.withImage,
+    required this.imageUrl,
+    required this.imageRequired,
+  });
+
   final String title;
   final List<FormFieldSpec> fields;
   final String submitLabel;
+  final bool withImage;
+  final String? imageUrl;
+  final bool imageRequired;
 
   @override
   State<_FormSheet> createState() => _FormSheetState();
@@ -466,6 +609,10 @@ class _FormSheetState extends State<_FormSheet> {
     for (final f in widget.fields) f.key: TextEditingController(text: f.initial),
   };
 
+  Uint8List? _imageBytes;
+  String? _imageName;
+  String? _imageError;
+
   @override
   void dispose() {
     for (final c in _c.values) {
@@ -474,6 +621,8 @@ class _FormSheetState extends State<_FormSheet> {
     super.dispose();
   }
 
+  String _two(int n) => n.toString().padLeft(2, '0');
+
   Future<void> _pickDate(TextEditingController c) async {
     final d = await showDatePicker(
       context: context,
@@ -481,16 +630,236 @@ class _FormSheetState extends State<_FormSheet> {
       firstDate: DateTime(2024),
       lastDate: DateTime(2035),
     );
-    if (d != null) {
-      c.text = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    if (d != null) c.text = '${d.year}-${_two(d.month)}-${_two(d.day)}';
+  }
+
+  Future<void> _pickTime(TextEditingController c) async {
+    final parts = c.text.split(':');
+    final h = parts.length >= 2 ? int.tryParse(parts[0]) : null;
+    final m = parts.length >= 2 ? int.tryParse(parts[1]) : null;
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: h ?? 9, minute: m ?? 0),
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (t != null) c.text = '${_two(t.hour)}:${_two(t.minute)}';
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _imageBytes = bytes;
+        _imageName = picked.name;
+        _imageError = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _imageError = 'Could not open the gallery.');
     }
+  }
+
+  OutlineInputBorder _border(Color col) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(12),
+    borderSide: BorderSide(color: col),
+  );
+
+  InputDecoration _decoration(FormFieldSpec f) => InputDecoration(
+    labelText: f.label,
+    hintText: f.hint,
+    suffixIcon: f.isDate
+        ? const Icon(Icons.calendar_today_outlined, size: 18)
+        : f.isTime
+        ? const Icon(Icons.schedule, size: 18)
+        : null,
+    labelStyle: const TextStyle(color: AppColors.textMuted),
+    floatingLabelStyle: const TextStyle(color: AppColors.midnightBlack),
+    filled: true,
+    fillColor: AppColors.surfaceMuted,
+    border: _border(AppColors.borderLight),
+    enabledBorder: _border(AppColors.borderLight),
+    focusedBorder: _border(AppColors.midnightBlack),
+  );
+
+  String? _validate(FormFieldSpec f, String? v) {
+    if (!f.required) return null;
+    return (v == null || v.trim().isEmpty) ? '${f.label} is required' : null;
+  }
+
+  /// True while a switch that locks this field is on (e.g. "Free").
+  bool _isLocked(String key) => widget.fields.any(
+        (f) => f.isSwitch && f.switchLocks == key && _c[f.key]!.text == 'true',
+  );
+
+  Widget _switchField(FormFieldSpec f) {
+    final c = _c[f.key]!;
+    final on = c.text == 'true';
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        f.label,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: f.hint == null
+          ? null
+          : Text(
+        f.hint!,
+        style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+      ),
+      value: on,
+      thumbColor: const WidgetStatePropertyAll(AppColors.midnightBlack),
+      activeTrackColor: AppColors.limeNeon,
+      inactiveTrackColor: AppColors.surfaceContainer,
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      onChanged: (v) {
+        setState(() {
+          c.text = v ? 'true' : 'false';
+          final target = f.switchLocks == null ? null : _c[f.switchLocks!];
+          if (target != null) {
+            if (v) {
+              target.text = '0';
+            } else if (target.text == '0') {
+              target.text = '';
+            }
+          }
+        });
+      },
+    );
+  }
+
+  Widget _field(FormFieldSpec f) {
+    if (f.isSwitch) return _switchField(f);
+    final c = _c[f.key]!;
+    final locked = _isLocked(f.key);
+    final options = f.options;
+    if (options != null) {
+      return DropdownButtonFormField<String>(
+        initialValue: options.contains(c.text) ? c.text : null,
+        isExpanded: true,
+        items: [
+          for (final o in options) DropdownMenuItem(value: o, child: Text(o)),
+        ],
+        onChanged: (v) => c.text = v ?? '',
+        validator: (v) => _validate(f, v),
+        decoration: _decoration(f),
+      );
+    }
+    return TextFormField(
+      controller: c,
+      keyboardType: f.keyboard,
+      maxLines: f.maxLines,
+      readOnly: f.isDate || f.isTime || locked,
+      enabled: !locked,
+      onTap: f.isDate
+          ? () => _pickDate(c)
+          : f.isTime
+          ? () => _pickTime(c)
+          : null,
+      validator: (v) => _validate(f, v),
+      decoration: _decoration(f),
+    );
+  }
+
+  Widget _imagePicker() {
+    final Widget preview;
+    if (_imageBytes != null) {
+      preview = Image.memory(_imageBytes!, fit: BoxFit.cover);
+    } else if (widget.imageUrl != null) {
+      preview = Image.network(
+        widget.imageUrl!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const Icon(Icons.image_outlined, size: 36),
+      );
+    } else {
+      preview = const Icon(Icons.add_photo_alternate_outlined,
+          size: 36, color: AppColors.textMuted);
+    }
+    final hasImage = _imageBytes != null || widget.imageUrl != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          onTap: _pickImage,
+          child: Container(
+            height: 140,
+            width: double.infinity,
+            clipBehavior: Clip.antiAlias,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _imageError != null
+                    ? AppColors.error
+                    : AppColors.borderLight,
+              ),
+            ),
+            child: preview,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: _pickImage,
+              icon: const Icon(Icons.photo_library_outlined, size: 18),
+              label: Text(hasImage ? 'Change image' : 'Choose image'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.midnightBlack,
+              ),
+            ),
+            if (_imageError != null)
+              Expanded(
+                child: Text(
+                  _imageError!,
+                  style: const TextStyle(color: AppColors.error, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _submit() {
+    final valid = _formKey.currentState!.validate();
+    if (widget.withImage &&
+        widget.imageRequired &&
+        _imageBytes == null &&
+        widget.imageUrl == null) {
+      setState(() => _imageError = 'Please choose an image');
+      return;
+    }
+    if (!valid) return;
+    Navigator.pop(
+      context,
+      AdminFormResult(
+        {for (final e in _c.entries) e.key: e.value.text.trim()},
+        imageBytes: _imageBytes,
+        imageName: _imageName,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    OutlineInputBorder b(Color col) => OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: col));
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        20,
+        20 + MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -499,38 +868,23 @@ class _FormSheetState extends State<_FormSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _handle(),
-              Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+              Text(
+                widget.title,
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
               const SizedBox(height: 16),
+              if (widget.withImage) ...[
+                _imagePicker(),
+                const SizedBox(height: 8),
+              ],
               for (final f in widget.fields) ...[
-                TextFormField(
-                  controller: _c[f.key],
-                  keyboardType: f.keyboard,
-                  maxLines: f.maxLines,
-                  readOnly: f.isDate,
-                  onTap: f.isDate ? () => _pickDate(_c[f.key]!) : null,
-                  validator: (v) => (v == null || v.trim().isEmpty) ? '${f.label} is required' : null,
-                  decoration: InputDecoration(
-                    labelText: f.label,
-                    suffixIcon: f.isDate ? const Icon(Icons.calendar_today_outlined, size: 18) : null,
-                    labelStyle: const TextStyle(color: AppColors.textMuted),
-                    floatingLabelStyle: const TextStyle(color: AppColors.midnightBlack),
-                    filled: true,
-                    fillColor: AppColors.surfaceMuted,
-                    border: b(AppColors.borderLight),
-                    enabledBorder: b(AppColors.borderLight),
-                    focusedBorder: b(AppColors.midnightBlack),
-                  ),
-                ),
+                _field(f),
                 const SizedBox(height: 12),
               ],
               const SizedBox(height: 4),
               AdminPrimaryButton(
                 label: widget.submitLabel,
-                onPressed: () {
-                  if (_formKey.currentState!.validate()) {
-                    Navigator.pop(context, {for (final e in _c.entries) e.key: e.value.text.trim()});
-                  }
-                },
+                onPressed: _submit,
               ),
             ],
           ),
