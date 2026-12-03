@@ -86,7 +86,7 @@ class AuthScaffold extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.spaceLg),
           Text(
-            'SMART CLUB',
+            'Apex',
             style: AppTextStyles.labelCaps.copyWith(
               color: AppColors.limeNeon,
             ),

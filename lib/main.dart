@@ -45,7 +45,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Smart Club',
+      title: 'Apex',
       theme: AppTheme.lightTheme,
       scrollBehavior: const AppScrollBehavior(),
       initialRoute: AppRoutes.home, // -> AuthGate

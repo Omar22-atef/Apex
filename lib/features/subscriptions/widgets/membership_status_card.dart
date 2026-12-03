@@ -88,7 +88,7 @@ class MembershipStatusCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'SMART CLUB',
+          'Apex',
           style: AppTextStyles.labelCaps.copyWith(color: AppColors.limeNeon),
         ),
         const SizedBox(height: AppSpacing.itemSpacing),
@@ -124,7 +124,7 @@ class MembershipStatusCard extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'SMART CLUB MEMBER',
+                'Apex MEMBER',
                 style: AppTextStyles.labelCaps.copyWith(
                   color: AppColors.limeNeon,
                 ),

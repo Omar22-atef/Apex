@@ -39,7 +39,7 @@ class ReceiptCard extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  'SMART CLUB',
+                  'Apex',
                   style: AppTextStyles.labelCaps.copyWith(
                     color: AppColors.limeNeon,
                   ),

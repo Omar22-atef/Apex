@@ -107,7 +107,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final d = _data;
 
     return AdminScaffold(
-      eyebrow: 'Smart Club Operations',
+      eyebrow: 'Apex Operations',
       title: 'Admin Console',
       actions: [
         InkWell(

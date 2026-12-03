@@ -17,7 +17,7 @@ class StripeConfig {
     defaultValue: 'pk_test_51UhrJlLLuZnoVKXexmnjfOnTi0qB7UliEiTpwlSL2oRPqu3clbY71GCGhcYVnmKds7humXD2rjB6Q4cqhtJQJLTr00XhOb4ncp',
   );
 
-  static const String merchantDisplayName = 'Smart Club';
+  static const String merchantDisplayName = '';
 
   /// Test cards (Stripe test mode).
   static const String successTestCard = '4242 4242 4242 4242';
