@@ -188,7 +188,7 @@ class _GuestPassTicketCardState extends State<GuestPassTicketCard> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'SMART CLUB PROTOCOL',
+                                'Apex PROTOCOL',
                                 style: AppTextStyles.labelCaps.copyWith(
                                   color: AppColors.limeNeon,
                                   letterSpacing: 1.2,

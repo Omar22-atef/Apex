@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Kinetic Club / Smart Club color tokens.
+/// Kinetic Club / Apex color tokens.
 /// Keep UI colors centralized here instead of hardcoding them in widgets.
 class AppColors {
   AppColors._();

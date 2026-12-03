@@ -101,7 +101,7 @@ class Payment {
   /// Plain-text receipt (used by "Copy Receipt").
   String toReceiptText() {
     final lines = <String>[
-      'SMART CLUB — PAYMENT RECEIPT',
+      'Apex — PAYMENT RECEIPT',
       '----------------------------------',
       'Receipt No:   $receiptNumber',
       'Transaction:  $transactionReference',

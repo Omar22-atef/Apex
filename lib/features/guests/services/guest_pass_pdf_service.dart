@@ -17,7 +17,7 @@ class GuestPassPdfService {
         build: (context) => [
           pw.Center(
             child: pw.Text(
-              'SMART CLUB',
+              'Apex',
               style: pw.TextStyle(
                 fontSize: 24,
                 fontWeight: pw.FontWeight.bold,

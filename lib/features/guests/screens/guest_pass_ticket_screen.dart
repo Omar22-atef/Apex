@@ -116,7 +116,7 @@ class _GuestPassTicketScreenState extends State<GuestPassTicketScreen> {
 
       await SharePlus.instance.share(
         ShareParams(
-          title: 'Smart Club Guest Invitation',
+          title: 'Apex Guest Invitation',
           text:
               'Guest invitation for ${record.guestName}. '
               'Visit date: ${record.visitDate}. '

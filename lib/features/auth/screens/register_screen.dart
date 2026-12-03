@@ -67,7 +67,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    _showMessage('Account created! Welcome to Smart Club.');
+    _showMessage('Account created! Welcome to Apex.');
     // Back to the AuthGate, which now shows the right home page
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
