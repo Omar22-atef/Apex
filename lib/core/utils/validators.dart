@@ -3,8 +3,9 @@
 class Validators {
   Validators._();
 
-  static final RegExp _emailRegex =
-  RegExp(r'^[\w.+-]+@[a-zA-Z\d-]+(\.[a-zA-Z\d-]+)*\.[a-zA-Z]{2,}$');
+  static final RegExp _emailRegex = RegExp(
+    r'^[\w.+-]+@[a-zA-Z\d-]+(\.[a-zA-Z\d-]+)*\.[a-zA-Z]{2,}$',
+  );
 
   static String? email(String? value) {
     final v = value?.trim() ?? '';
@@ -37,9 +38,17 @@ class Validators {
   }
 
   static String? fullName(String? value) {
-    final v = value?.trim() ?? '';
-    if (v.isEmpty) return 'Full name is required';
-    if (v.length < 3) return 'Name must be at least 3 characters';
+    if (value == null || value.trim().isEmpty) {
+      return 'Please enter your full name';
+    }
+    final name = value.trim();
+    if (!RegExp(r"^[a-zA-Z\u0600-\u06FF\s]+$").hasMatch(name)) {
+      return 'Name must contain letters only';
+    }
+    if (name.length < 3) {
+      return 'Name must be at least 3 characters';
+    }
+
     return null;
   }
 
