@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/widgets/app_logo.dart';
 
 /// Shared layout for auth screens:
 /// dark brand header + light rounded form sheet.
@@ -48,65 +49,60 @@ class AuthScaffold extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.margin,
-        AppSpacing.spaceMd,
-        AppSpacing.margin,
-        AppSpacing.spaceXl,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (showBackButton)
-            IconButton(
-              onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.arrow_back),
-              color: AppColors.pureWhite,
-              padding: EdgeInsets.zero,
-              alignment: Alignment.centerLeft,
-            )
-          else
-            const SizedBox(height: AppSpacing.spaceMd),
-          const SizedBox(height: AppSpacing.spaceSm),
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: AppColors.limeNeon,
-              borderRadius: AppRadius.large,
-              boxShadow: AppEffects.limeActiveGlow,
-            ),
-            child: const Icon(
-              Icons.bolt,
-              color: AppColors.midnightBlack,
-              size: 30,
-            ),
+ 
+Widget _buildHeader(BuildContext context) {
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.margin,
+      AppSpacing.spaceMd,
+      AppSpacing.margin,
+      AppSpacing.spaceXl,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showBackButton)
+          IconButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.arrow_back),
+            color: AppColors.pureWhite,
+            padding: EdgeInsets.zero,
+            alignment: Alignment.centerLeft,
+          )
+        else
+          const SizedBox(height: AppSpacing.spaceMd),
+
+        const SizedBox(height: AppSpacing.spaceSm),
+
+        // Brand Logo
+        const AppLogo(
+          part: AppLogoPart.full,
+          height: 24,
+          color: AppColors.limeNeon,
+        ),
+
+        const SizedBox(height: AppSpacing.spaceLg),
+
+        // Page Title
+        Text(
+          title,
+          style: AppTextStyles.headlineLarge.copyWith(
+            color: AppColors.pureWhite,
           ),
-          const SizedBox(height: AppSpacing.spaceLg),
-          Text(
-            'Apex',
-            style: AppTextStyles.labelCaps.copyWith(
-              color: AppColors.limeNeon,
-            ),
+        ),
+
+        const SizedBox(height: AppSpacing.spaceSm),
+
+        // Page Subtitle
+        Text(
+          subtitle,
+          style: AppTextStyles.bodyMedium.copyWith(
+            color: AppColors.textMuted,
           ),
-          const SizedBox(height: AppSpacing.spaceSm),
-          Text(
-            title,
-            style: AppTextStyles.headlineLarge.copyWith(
-              color: AppColors.pureWhite,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.spaceSm),
-          Text(
-            subtitle,
-            style: AppTextStyles.bodyMedium.copyWith(
-              color: AppColors.textMuted,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
+}
+
 }
