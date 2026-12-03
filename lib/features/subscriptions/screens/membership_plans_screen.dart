@@ -91,12 +91,6 @@ class _MembershipPlansScreenState extends State<MembershipPlansScreen> {
           appBar: AppBar(
             title: const Text('Membership'),
             actions: [
-              IconButton(
-                tooltip: 'Payment history',
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.paymentHistory),
-                icon: const Icon(Icons.receipt_long_outlined),
-              ),
               const NotificationBellButton(),
               const ProfileAppBarAction(),
               const SizedBox(width: AppSpacing.spaceXs),
