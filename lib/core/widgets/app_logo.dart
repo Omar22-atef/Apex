@@ -9,7 +9,7 @@ class AppLogo extends StatelessWidget {
   const AppLogo({
     super.key,
     this.part = AppLogoPart.full,
-    this.height = 40,
+    this.height = 24.0,
     this.color = AppColors.limeNeon,
   });
 
@@ -24,14 +24,17 @@ class AppLogo extends StatelessWidget {
     AppLogoPart.wordmark => 'assets/images/apex_wordmark.png',
   };
 
-  @override
-  Widget build(BuildContext context) {
-    return Image.asset(
+ @override
+Widget build(BuildContext context) {
+  return SizedBox(
+    height: height,
+    child: Image.asset(
       _asset,
       height: height,
       color: color,
       colorBlendMode: BlendMode.srcIn,
       fit: BoxFit.contain,
-    );
-  }
+    ),
+  );
+}
 }
