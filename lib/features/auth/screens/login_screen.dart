@@ -4,6 +4,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/utils/validators.dart';
 import '../services/auth_controller.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -20,6 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool _obscurePassword = true;
   bool _isSubmitting = false;
+  bool _isGoogleSubmitting = false;
 
   @override
   void dispose() {
@@ -49,6 +51,30 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.main, (route) => false);
 
 
+  }
+
+  Future<void> _signInWithGoogle() async {
+    FocusScope.of(context).unfocus();
+
+    setState(() => _isGoogleSubmitting = true);
+
+    final error = await _auth.loginWithGoogle();
+
+    if (!mounted) return;
+
+    setState(() => _isGoogleSubmitting = false);
+
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error)),
+      );
+      return;
+    }
+
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      AppRoutes.main,
+          (route) => false,
+    );
   }
 
   @override
@@ -119,7 +145,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
           // Log in button
           ElevatedButton(
-            onPressed: _isSubmitting ? null : _submit,
+            onPressed: (_isSubmitting || _isGoogleSubmitting)
+                ? null
+                : _submit,
             child: _isSubmitting
                 ? const SizedBox(
               width: 22,
@@ -133,6 +161,58 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: AppSpacing.spaceMd),
 
+          // Continue with Google
+          OutlinedButton(
+            onPressed: (_isSubmitting || _isGoogleSubmitting)
+                ? null
+                : _signInWithGoogle,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: AppColors.midnightBlack,
+              foregroundColor: AppColors.pureWhite,
+              disabledBackgroundColor:
+              AppColors.midnightBlack.withValues(alpha: 0.5),
+              disabledForegroundColor:
+              AppColors.pureWhite.withValues(alpha: 0.6),
+              side: BorderSide.none,
+              minimumSize: const Size(double.infinity, 56),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: AppRadius.pill,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (_isGoogleSubmitting)
+                  const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Color(0xFFC6F432),
+                    ),
+                  )
+                else
+                  const FaIcon(
+                    FontAwesomeIcons.google,
+                    size: 19,
+                    color: Color(0xFFC6F432),
+                  ),
+
+                const SizedBox(width: 12),
+
+                Text(
+                  _isGoogleSubmitting
+                      ? 'Connecting...'
+                      : 'Continue with Google',
+                  style: AppTextStyles.labelLarge.copyWith(
+                    color: AppColors.pureWhite,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.spaceMd),
           // Sign up link
           Row(
             mainAxisAlignment: MainAxisAlignment.center,

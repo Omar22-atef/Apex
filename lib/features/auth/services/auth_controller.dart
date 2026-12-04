@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/member_model.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 /// Authentication + current member, backed by Supabase.
 class AuthController extends ChangeNotifier {
   AuthController._();
@@ -73,6 +74,63 @@ class AuthController extends ChangeNotifier {
       _setLoading(false);
     }
   }
+
+
+// ---------------------------------------------------------------------------
+// Google Login
+// ---------------------------------------------------------------------------
+
+  Future<String?> loginWithGoogle() async {
+    _setLoading(true);
+
+    try {
+      // 1. Open Google account picker
+      final googleUser =
+      await GoogleSignIn.instance.authenticate();
+
+      // 2. Request authorization for the email scope
+      final scopes = ['email'];
+
+      final authorization =
+          await googleUser.authorizationClient
+              .authorizationForScopes(scopes) ??
+              await googleUser.authorizationClient
+                  .authorizeScopes(scopes);
+
+      // 3. Get Google ID Token
+      final idToken = googleUser.authentication.idToken;
+
+      if (idToken == null) {
+        return 'Google did not return an ID Token.';
+      }
+
+      // 4. Sign in with Supabase
+      await _client.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+        accessToken: authorization.accessToken,
+      );
+
+      // 5. Load member profile
+      return await _loadMember();
+
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        return 'Google sign-in was cancelled.';
+      }
+
+      return 'Google sign-in failed: ${e.description ?? e.toString()}';
+
+    } on AuthException catch (e) {
+      return _authErrorMessage(e);
+
+    } catch (e) {
+      return 'Google sign-in failed. Please try again.';
+    } finally {
+      _setLoading(false);
+    }
+  }
+
 
   // ---------------------------------------------------------------------------
   // Register

@@ -43,6 +43,8 @@ dependencies:
   printing: ^5.15.1
   cross_file: ^0.3.5+5
   flutter_stripe: ^14.2.0
+  google_sign_in: ^7.2.0
+  font_awesome_flutter: ^11.0.0
 
 dev_dependencies:
   flutter_test:
