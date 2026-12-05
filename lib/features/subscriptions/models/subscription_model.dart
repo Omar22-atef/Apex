@@ -16,6 +16,7 @@ enum MembershipStatus {
 enum SubscriptionAction {
   newSubscription('New Subscription'),
   renewal('Renewal'),
+  upgrade('Upgrade'),
   planChange('Plan Change');
 
   const SubscriptionAction(this.label);
@@ -150,7 +151,8 @@ class Membership {
   /// that were already paid for.
   final DateTime expiryDate;
 
-  /// [history] must be sorted newest first.
+  /// [history] must be sorted newest purchase first (created_at desc),
+  /// so an upgrade that starts today wins over the period it replaced.
   static Membership? fromHistory(
     List<SubscriptionRecord> history, {
     required String memberName,

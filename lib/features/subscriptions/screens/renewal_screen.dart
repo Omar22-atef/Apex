@@ -41,7 +41,7 @@ class _RenewalScreenState extends State<RenewalScreen> {
     final request = PaymentRequest.membership(
       plan: plan,
       action: _controller.actionFor(plan),
-      startDate: _controller.nextPeriodStart,
+      startDate: _controller.startDateFor(plan),
       newExpiry: _controller.calculateNewExpiry(plan),
     );
     Navigator.pushNamed(context, AppRoutes.payment, arguments: request);
@@ -135,11 +135,20 @@ class _RenewalScreenState extends State<RenewalScreen> {
                 daysAdded: _controller.daysAddedBy(plan),
                 isExpired: isExpired,
               ),
+              if (action == SubscriptionAction.upgrade) ...[
+                const SizedBox(height: AppSpacing.itemSpacing),
+                _InfoNote(
+                  text: 'Upgrade: your ${plan.name} plan starts today and '
+                      'its benefits (like guest passes) apply right away. '
+                      'Your remaining days are kept.',
+                ),
+              ],
               if (action == SubscriptionAction.planChange) ...[
                 const SizedBox(height: AppSpacing.itemSpacing),
                 _InfoNote(
-                  text: 'Your plan will change from ${membership.plan.name} '
-                      'to ${plan.name} right after payment.',
+                  text: 'Your ${plan.name} plan starts on '
+                      '${AppFormatters.date(_controller.startDateFor(plan))}, '
+                      'after your current ${membership.plan.name} plan ends.',
                 ),
               ],
               if (isExpired) ...[

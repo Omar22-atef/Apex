@@ -22,6 +22,8 @@ IconData _actionIcon(SubscriptionAction action) {
       return Icons.add_card_outlined;
     case SubscriptionAction.renewal:
       return Icons.autorenew;
+    case SubscriptionAction.upgrade:
+      return Icons.trending_up;
     case SubscriptionAction.planChange:
       return Icons.swap_horiz;
   }

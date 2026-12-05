@@ -43,7 +43,7 @@ class _MembershipPlansScreenState extends State<MembershipPlansScreen> {
     final request = PaymentRequest.membership(
       plan: plan,
       action: _controller.actionFor(plan),
-      startDate: _controller.nextPeriodStart,
+      startDate: _controller.startDateFor(plan),
       newExpiry: _controller.calculateNewExpiry(plan),
     );
     Navigator.pushNamed(context, AppRoutes.payment, arguments: request).then((_) {
