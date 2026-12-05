@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
+import 'package:material_ui/material_ui.dart' as material_ui;
 
 import '../../../core/config/stripe_config.dart';
 import '../../../core/constants/app_colors.dart';
@@ -40,7 +40,7 @@ class StripeCheckout {
         paymentSheetParameters: SetupPaymentSheetParameters(
           paymentIntentClientSecret: clientSecret,
           merchantDisplayName: StripeConfig.merchantDisplayName,
-          style: ThemeMode.light,
+          style: material_ui.ThemeMode.light,
           billingDetails: customerName == null
               ? null
               : BillingDetails(name: customerName),

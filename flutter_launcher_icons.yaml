@@ -1,0 +1,5 @@
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/branding/apex_icon.jpg"
+  min_sdk_android: 21   

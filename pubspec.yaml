@@ -42,7 +42,8 @@ dependencies:
   pdf: ^3.13.1
   printing: ^5.15.1
   cross_file: ^0.3.5+5
-  flutter_stripe: ^14.2.0
+  flutter_stripe: ^15.0.0
+  material_ui: ^1.12.0
   google_sign_in: ^7.2.0
   font_awesome_flutter: ^11.0.0
 
@@ -56,6 +57,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
