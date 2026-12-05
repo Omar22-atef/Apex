@@ -60,7 +60,9 @@ class MembershipService {
             'payments(id, amount, receipt_number, status)',
           )
           .eq('user_id', userId)
-          .order('start_date', ascending: false);
+          // Newest purchase first: when two periods cover the same day
+          // (an upgrade starts today), the newest one is the plan in effect.
+          .order('created_at', ascending: false);
       return (rows as List<dynamic>)
           .cast<Map<String, dynamic>>()
           .map(SubscriptionRecord.fromJson)

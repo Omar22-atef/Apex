@@ -124,10 +124,31 @@ class MembershipController extends ChangeNotifier {
     return today;
   }
 
+  /// Upgrade = active member picks a MORE EXPENSIVE plan.
+  /// Upgrades start today (benefits such as guest passes apply right away)
+  /// and the remaining paid days are kept.
+  bool isUpgrade(MembershipPlan plan) {
+    final current = _membership;
+    return current != null &&
+        current.isActive &&
+        current.plan.id != plan.id &&
+        plan.price > current.plan.price;
+  }
+
+  /// When the period paid for [plan] would start
+  /// (same rules as finalize_stripe_payment in SQL).
+  DateTime startDateFor(MembershipPlan plan) {
+    return isUpgrade(plan) ? AppDateUtils.today() : nextPeriodStart;
+  }
+
   /// The expiry date (inclusive) the member would get after paying for [plan].
   DateTime calculateNewExpiry(MembershipPlan plan) {
-    final s = nextPeriodStart;
     // DateTime(y, m, d + n) is DST-safe (adding a Duration is not).
+    if (isUpgrade(plan)) {
+      final e = _membership!.expiryDate;
+      return DateTime(e.year, e.month, e.day + plan.durationDays);
+    }
+    final s = nextPeriodStart;
     return DateTime(s.year, s.month, s.day + plan.durationDays - 1);
   }
 
@@ -138,6 +159,7 @@ class MembershipController extends ChangeNotifier {
     final current = _membership;
     if (current == null) return SubscriptionAction.newSubscription;
     if (current.plan.id == plan.id) return SubscriptionAction.renewal;
+    if (isUpgrade(plan)) return SubscriptionAction.upgrade;
     return SubscriptionAction.planChange;
   }
 
@@ -148,11 +170,16 @@ class MembershipController extends ChangeNotifier {
       final previous = r.previousSubscriptionId == null
           ? null
           : byId[r.previousSubscriptionId];
-      final action = r.previousSubscriptionId == null
-          ? SubscriptionAction.newSubscription
-          : (previous == null || previous.plan.id == r.plan.id)
-              ? SubscriptionAction.renewal
-              : SubscriptionAction.planChange;
+      final SubscriptionAction action;
+      if (r.previousSubscriptionId == null) {
+        action = SubscriptionAction.newSubscription;
+      } else if (previous == null || previous.plan.id == r.plan.id) {
+        action = SubscriptionAction.renewal;
+      } else if (r.plan.price > previous.plan.price) {
+        action = SubscriptionAction.upgrade;
+      } else {
+        action = SubscriptionAction.planChange;
+      }
       return r.copyWith(action: action);
     }).toList();
   }
